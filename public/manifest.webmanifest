@@ -2,13 +2,13 @@
   "name": "ETF Alert",
   "short_name": "ETF Alert",
   "description": "Upozornenia na poklesy ETF od historického maxima.",
-  "start_url": "/",
+  "start_url": "/etf-alerts/",
   "display": "standalone",
   "background_color": "#101713",
   "theme_color": "#101713",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "/etf-alerts/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
