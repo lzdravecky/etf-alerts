@@ -95,19 +95,29 @@ Deno.serve(async(req:Request)=>{
     if(!monitors?.length) return json({ok:true,message:"No ETFs configured",monitors:[]});
 
     const nowDate=new Date(),now=nowDate.toISOString();
-    const referenceUrl=new URL("https://api.twelvedata.com/quote");
-    referenceUrl.searchParams.set("symbol","SPY");
-    referenceUrl.searchParams.set("mic_code","XNYS");
-    referenceUrl.searchParams.set("apikey",twelveKey);
-    const referenceResponse=await fetch(referenceUrl);
-    const quote=await referenceResponse.json();
-    if(!referenceResponse.ok||quote.status==="error"||quote.code) throw new Error(quote.message??"Twelve Data SPY quote failed");
-    const spyPrice=Number(quote.price??quote.close),spyHigh=Number(quote.high??spyPrice);
-    if(!Number.isFinite(spyPrice)||spyPrice<=0) throw new Error("Twelve Data nevrátil platnú cenu SPY.");
-
     const {data:reference,error:referenceError}=await db.from("etf_market_reference").select("*").eq("id",1).maybeSingle();
     if(referenceError) throw referenceError;
+    const nyseOpen=marketSession("XNYS",nowDate);
+    let spyPrice=Number(reference?.current_price)||0;
+    let spyHigh=spyPrice;
     let spyAth=Number(reference?.ath_price)||0;
+    let referenceCheckedAt=reference?.last_checked_at??null;
+    let quoteUpdated=false;
+
+    if(nyseOpen) {
+      const referenceUrl=new URL("https://api.twelvedata.com/quote");
+      referenceUrl.searchParams.set("symbol","SPY");
+      referenceUrl.searchParams.set("mic_code","XNYS");
+      referenceUrl.searchParams.set("apikey",twelveKey);
+      const referenceResponse=await fetch(referenceUrl);
+      const quote=await referenceResponse.json();
+      if(!referenceResponse.ok||quote.status==="error"||quote.code) throw new Error(quote.message??"Twelve Data SPY quote failed");
+      spyPrice=Number(quote.price??quote.close);
+      spyHigh=Number(quote.high??spyPrice);
+      if(!Number.isFinite(spyPrice)||spyPrice<=0) throw new Error("Twelve Data nevrátil platnú cenu SPY.");
+      quoteUpdated=true;
+    }
+
     if(!spyAth) {
       const historyUrl=new URL("https://api.twelvedata.com/time_series");
       historyUrl.searchParams.set("symbol","SPY");
@@ -118,15 +128,21 @@ Deno.serve(async(req:Request)=>{
       const historyResponse=await fetch(historyUrl),history=await historyResponse.json();
       if(!historyResponse.ok||history.status==="error"||!Array.isArray(history.values)) throw new Error(history.message??"Nepodarilo sa načítať historické ATH SPY.");
       spyAth=Math.max(...history.values.map((row:{high:string})=>Number(row.high)).filter(Number.isFinite));
+      if(!spyPrice) spyPrice=Number(history.values[history.values.length-1]?.close);
     }
+    if(!Number.isFinite(spyPrice)||spyPrice<=0||!Number.isFinite(spyAth)||spyAth<=0) throw new Error("SPY zatiaľ nemá platnú cenu alebo historické maximum.");
+
     const nextSpyAth=Math.max(spyAth,spyHigh,spyPrice);
     const newSpyAth=nextSpyAth>spyAth;
     const spyDrawdown=(1-spyPrice/nextSpyAth)*100;
-    const {error:refUpdateError}=await db.from("etf_market_reference").upsert({
-      id:1,symbol:"SPY",exchange:"XNYS",currency:"USD",current_price:spyPrice,
-      ath_price:nextSpyAth,last_checked_at:now,data_status:"ok",last_error:null,updated_at:now,
-    });
-    if(refUpdateError) throw refUpdateError;
+    if(quoteUpdated||!reference?.current_price||!reference?.ath_price) {
+      referenceCheckedAt=now;
+      const {error:refUpdateError}=await db.from("etf_market_reference").upsert({
+        id:1,symbol:"SPY",exchange:"XNYS",currency:"USD",current_price:spyPrice,
+        ath_price:nextSpyAth,last_checked_at:now,data_status:"ok",last_error:null,updated_at:now,
+      });
+      if(refUpdateError) throw refUpdateError;
+    }
 
     const results=[];
     for(const monitor of monitors) {
@@ -159,7 +175,7 @@ Deno.serve(async(req:Request)=>{
       const newly:number[]=[];
       for(const level of levels??[]) {
         const threshold=Number(level.threshold_pct);
-        const crossed=spyDrawdown>=threshold;
+        const crossed=nyseOpen && spyDrawdown>=threshold;
         const triggered=newSpyAth?crossed:Boolean(level.triggered)||crossed;
         const fresh=!Boolean(level.triggered)&&triggered;
         const target=Number(currentMonitor.ath_price)>0?Number(currentMonitor.ath_price)*(1-threshold/100):null;
@@ -176,7 +192,7 @@ Deno.serve(async(req:Request)=>{
       result.push=push;
       results.push(result);
     }
-    return json({ok:true,reference:{symbol:"SPY",price:spyPrice,ath:nextSpyAth,drawdown_pct:Number(spyDrawdown.toFixed(2)),checked_at:now},monitors:results});
+    return json({ok:true,reference:{symbol:"SPY",price:spyPrice,ath:nextSpyAth,drawdown_pct:Number(spyDrawdown.toFixed(2)),checked_at:referenceCheckedAt,market_open:nyseOpen},monitors:results});
   } catch(error) {
     console.error("market-check failed",error);
     return json({ok:false,error:error instanceof Error?error.message:"Market check failed"},500);
