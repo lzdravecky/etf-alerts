@@ -183,7 +183,12 @@ Deno.serve(async (req: Request) => {
       await db.from("etf_monitors").delete().eq("id",monitor.id);
       throw insertError;
     }
-    return reply({ok:true,monitor,levels:createdLevels,history:{date:history.date,ath:history.ath,close:history.close}},201);
+    const {data:referenceSnapshot,error:referenceSnapshotError}=await db.from("etf_market_reference").select("symbol,current_price,ath_price,last_checked_at").eq("symbol",reference.symbol).maybeSingle();
+    if(referenceSnapshotError) throw referenceSnapshotError;
+    const referencePrice=Number(referenceSnapshot?.current_price)||0;
+    const referenceAth=Number(referenceSnapshot?.ath_price)||0;
+    const referenceDrawdown=referencePrice>0&&referenceAth>0?(1-referencePrice/referenceAth)*100:null;
+    return reply({ok:true,monitor,levels:createdLevels,history:{date:history.date,ath:history.ath,close:history.close},reference:referenceSnapshot?{...referenceSnapshot,drawdown_pct:referenceDrawdown}:null},201);
   } catch(error) {
     console.error("manage-monitors failed",error);
     return reply({error:error instanceof Error?error.message:"Nepodarilo sa uložiť nastavenie."},500);
