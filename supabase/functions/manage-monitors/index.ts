@@ -16,7 +16,9 @@ Deno.serve(async (req: Request) => {
     const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const db=createClient(url,key,{auth:{persistSession:false}});
     if(req.method==="GET"){
-      const {data:monitors,error}=await db.from("etf_monitors").select("*").order("created_at");
+      const ownerId=new URL(req.url).searchParams.get("owner_id")??"";
+      if(!/^[0-9a-f-]{36}$/i.test(ownerId)) return reply({error:"Chýba identifikátor zariadenia."},400);
+      const {data:monitors,error}=await db.from("etf_monitors").select("*").eq("owner_id",ownerId).order("created_at");
       if(error) throw error;
       const ids=(monitors??[]).map((m)=>m.id);
       const {data:levels,error:levelError}=ids.length
@@ -27,11 +29,16 @@ Deno.serve(async (req: Request) => {
     }
     const body=await req.json();
     const id=typeof body.id==="string"?body.id:null;
+    const ownerId=typeof body.owner_id==="string"?body.owner_id:"";
+    if(!/^[0-9a-f-]{36}$/i.test(ownerId)) return reply({error:"Chýba identifikátor zariadenia."},400);
     if(req.method==="DELETE"){
       if(!id) return reply({error:"Chýba ID fondu."},400);
+      const {data:owned,error:ownedError}=await db.from("etf_monitors").select("id").eq("id",id).eq("owner_id",ownerId).maybeSingle();
+      if(ownedError) throw ownedError;
+      if(!owned) return reply({error:"Fond sa nenašiel v tomto zariadení."},404);
       const {error:levelError}=await db.from("etf_alert_levels").delete().eq("monitor_id",id);
       if(levelError) throw levelError;
-      const {error}=await db.from("etf_monitors").delete().eq("id",id);
+      const {error}=await db.from("etf_monitors").delete().eq("id",id).eq("owner_id",ownerId);
       if(error) throw error;
       return reply({ok:true});
     }
@@ -53,11 +60,11 @@ Deno.serve(async (req: Request) => {
     if(!quoteResponse.ok||quote.status==="error"||quote.code||!Number(quote.price??quote.close))
       return reply({error:quote.message??"Fond sa nepodarilo nájsť u dátového poskytovateľa. Skontroluj ticker a burzu."},422);
     const {data:existing,error:findError}=await db.from("etf_monitors").select("id")
-      .eq("etf_symbol",symbol).eq("etf_exchange",exchange).maybeSingle();
+      .eq("etf_symbol",symbol).eq("etf_exchange",exchange).eq("owner_id",ownerId).maybeSingle();
     if(findError) throw findError;
     if(existing) return reply({error:"Tento fond už v zozname máš."},409);
     const {data:monitor,error}=await db.from("etf_monitors").insert({
-      etf_symbol:symbol,etf_exchange:exchange,etf_currency:currency,
+      owner_id:ownerId,etf_symbol:symbol,etf_exchange:exchange,etf_currency:currency,
       reference_symbol:symbol,reference_exchange:exchange,reference_currency:currency,
       current_price:Number(quote.price??quote.close),data_status:"pending",
       market_open:quote.is_market_open===true,
