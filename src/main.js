@@ -50,6 +50,15 @@ function render(data){
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
   return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
+  const seenAth=JSON.parse(localStorage.getItem('etf-alert-seen-ath')||'{}');
+  const unseenAth=monitors.filter(m=>m.new_ath_at&&seenAth[m.id]!==m.new_ath_at);
+  if(unseenAth.length){
+    for(const item of unseenAth)seenAth[item.id]=item.new_ath_at;
+    localStorage.setItem('etf-alert-seen-ath',JSON.stringify(seenAth));
+    const details=unseenAth.map(m=>`${m.etf_symbol}: ${Number(m.ath_price||0).toFixed(2)} ${m.etf_currency}`).join('\\n');
+    showModal(unseenAth.length===1?'Dosiahnuté nové ATH':'Dosiahnuté nové ATH fondov',details);
+  }
+
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function loadFunds(){
