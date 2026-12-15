@@ -1,145 +1,75 @@
 import './style.css';
-
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL || 'https://ghfahidtliqrycizzdlm.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || 'sb_publishable_UUZQ79xz9kxguCkS_zyRyQ_GG-sRRVz';
-
-const statusEl = document.querySelector('#market-status');
-function setStatus(text, kind = '') {
-  statusEl.textContent = text;
-  statusEl.dataset.kind = kind;
+const SUPABASE_URL=import.meta.env.VITE_SUPABASE_URL||'https://ghfahidtliqrycizzdlm.supabase.co';
+const SUPABASE_KEY=import.meta.env.VITE_SUPABASE_ANON_KEY||'sb_publishable_UUZQ79xz9kxguCkS_zyRyQ_GG-sRRVz';
+const API=`${SUPABASE_URL}/functions/v1/manage-monitors`;
+const PUSH=`${SUPABASE_URL}/functions/v1/push-subscription`;
+const $=(s)=>document.querySelector(s);
+const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
+function message(el,text,kind=''){el.textContent=text;el.dataset.kind=kind;}
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json',...(options.headers||{})}});const data=await r.json();if(!r.ok)throw new Error(data.error||'Požiadavka zlyhala.');return data;}
+function render(data){
+ const monitors=data.monitors||[],levels=data.levels||[];
+ $('#fund-count').textContent=`${monitors.length} ${monitors.length===1?'fond':monitors.length<5?'fondy':'fondov'}`;
+ if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
+ fundList.innerHTML=monitors.map(m=>{
+  const ls=levels.filter(l=>l.monitor_id===m.id);
+  const price=m.current_price==null?'Čaká na prvú kontrolu':`${Number(m.current_price).toFixed(2)} ${m.etf_currency}`;
+  const chips=ls.map(l=>`<span class="level-chip ${l.triggered?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>${m.data_status==='ok'?'Posledná cena':m.last_error?'Chyba dát':'Čaká na dáta'}</small></div></div><div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></article>`;
+ }).join('');
 }
-
-async function loadStatus() {
-  setStatus('Načítavam…');
-  try {
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/get-monitor-status`, {
-      headers: { apikey: SUPABASE_PUBLISHABLE_KEY },
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data?.error || 'Monitor nie je dostupný.');
-
-    const lastCheck = document.querySelector('#last-check');
-    if (!data.ok) {
-      setStatus(data.code === 'MISSING_API_KEY' ? 'Čaká na API kľúč' : 'Čaká na dáta', 'pending');
-      lastCheck.textContent = data.error || 'Čaká sa na prvé cenové dáta.';
-      renderLevels(data.levels || []);
-      return;
-    }
-
-    document.querySelector('#drawdown').textContent = `−${Math.abs(data.drawdown_pct).toFixed(2)} %`;
-    document.querySelector('#current-price').textContent = `$${Number(data.current_price).toFixed(2)}`;
-    document.querySelector('#ath-price').textContent = `$${Number(data.ath_price).toFixed(2)}`;
-    lastCheck.textContent = data.checked_at
-      ? `Posledná kontrola: ${new Date(data.checked_at).toLocaleString('sk-SK')}`
-      : 'Čaká na prvú kontrolu.';
-    setStatus(data.market_open ? 'USA otvorené' : 'USA zatvorené', data.market_open ? 'open' : 'closed');
-    renderLevels(data.levels || []);
-  } catch (error) {
-    setStatus('Nedostupné', 'error');
-    document.querySelector('#last-check').textContent = error.message;
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function loadFunds(){
+ appStatus.textContent='Načítavam fondy…';
+ try{const data=await api(API);render(data);appStatus.textContent='Aplikácia pripravená';appStatus.dataset.kind='ok';}
+ catch(e){appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
+}
+form.addEventListener('submit',async e=>{
+ e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));
+ if(!thresholds.length){message($('#form-message'),'Vyber aspoň jednu percentuálnu hranicu.','error');return;}
+ addButton.disabled=true;addButton.textContent='Overujem fond…';message($('#form-message'),'Overujem ticker a dostupnosť dát…');
+ try{
+  await api(API,{method:'POST',body:JSON.stringify({symbol:$('#symbol').value,exchange:$('#exchange').value,currency:$('#currency').value,thresholds})});
+  message($('#form-message'),'Fond bol pridaný do sledovania.','success');form.reset();$('#exchange').value='XETRA';
+  await loadFunds();
+ }catch(err){message($('#form-message'),err.message,'error');}
+ finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
+});
+fundList.addEventListener('click',async e=>{
+ const button=e.target.closest('[data-remove]');if(!button)return;
+ if(!confirm('Naozaj chceš odstrániť tento fond aj jeho hranice upozornení?'))return;
+ button.disabled=true;button.textContent='Mažem…';
+ try{await api(API,{method:'DELETE',body:JSON.stringify({id:button.dataset.remove})});await loadFunds();}
+ catch(err){button.disabled=false;button.textContent='Odstrániť';alert(err.message);}
+});
+function withTimeout(promise,ms,label){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label)),ms))]);}
+function b64ToBytes(value){const pad='='.repeat((4-value.length%4)%4),raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
+const pushButton=$('#enable-notifications');
+function updatePushState(enabled,text){$('#push-state').textContent=enabled?'Zapnuté':'Vypnuté';message($('#push-message'),text,enabled?'success':'');pushButton.textContent=enabled?'Push upozornenia sú zapnuté':'Zapnúť push upozornenia';}
+async function enablePush(){
+ if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){message($('#push-message'),'Tento prehliadač nepodporuje push upozornenia.','error');return;}
+ pushButton.disabled=true;pushButton.textContent='Čakám na povolenie…';
+ try{
+  const permission=Notification.permission==='granted'?'granted':await withTimeout(Notification.requestPermission(),15000,'Prehliadač neodpovedal na žiadosť o povolenie.');
+  if(permission!=='granted')throw new Error(permission==='denied'?'Upozornenia sú zablokované v nastaveniach prehliadača.':'Povolenie upozornení nebolo udelené.');
+  pushButton.textContent='Registrujem zariadenie…';
+  const registration=await withTimeout(navigator.serviceWorker.register(new URL('sw.js',import.meta.env.BASE_URL)),10000,'Registrácia Service Worker trvá príliš dlho.');
+  await withTimeout(registration.update(),10000,'Service Worker sa nepodarilo aktualizovať.');
+  let subscription=await withTimeout(registration.pushManager.getSubscription(),10000,'Prehliadač neodpovedá pri kontrole push registrácie.');
+  if(!subscription){
+   const key=await api(PUSH);
+   subscription=await withTimeout(registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(key.publicKey)}),15000,'Registrácia push upozornení vypršala.');
   }
+  await withTimeout(api(PUSH,{method:'POST',body:JSON.stringify(subscription.toJSON())}),10000,'Uloženie zariadenia trvá príliš dlho.');
+  updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');
+ }catch(err){updatePushState(false,err.message||'Aktivácia upozornení zlyhala.');message($('#push-message'),err.message||'Aktivácia upozornení zlyhala.','error');}
+ finally{pushButton.disabled=false;}
 }
-
-function renderLevels(levels) {
-  if (!levels.length) return;
-  document.querySelector('#levels').innerHTML = levels.map((level) => `
-    <div class="level">
-      <span>−${Number(level.threshold_pct)} %</span>
-      <span class="level-price">${level.target_price == null ? '—' : '$' + Number(level.target_price).toFixed(2)}</span>
-      <span class="level-state ${level.triggered ? 'triggered' : ''}">${level.triggered ? 'Aktivované' : '● Aktívne'}</span>
-    </div>
-  `).join('');
+pushButton.addEventListener('click',enablePush);
+async function checkPush(){
+ if(!('Notification'in window)||Notification.permission!=='granted')return;
+ try{const reg=await navigator.serviceWorker.getRegistration(new URL('.',import.meta.env.BASE_URL));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify(sub.toJSON())});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
+ catch(e){console.warn('Push registration sync failed',e);}
 }
-
-const notificationButton = document.querySelector('#enable-notifications');
-const PUSH_URL = `${SUPABASE_URL}/functions/v1/push-subscription`;
-
-function urlBase64ToUint8Array(value) {
-  const padding = '='.repeat((4 - value.length % 4) % 4);
-  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  return Uint8Array.from([...raw].map((char) => char.charCodeAt(0)));
-}
-
-async function savePushSubscription(subscription) {
-  const response = await fetch(PUSH_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY },
-    body: JSON.stringify(subscription.toJSON()),
-  });
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Nepodarilo sa uložiť zariadenie.');
-}
-
-async function enableNotifications() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
-    alert('Tento prehliadač nepodporuje push upozornenia.');
-    return;
-  }
-  if (!window.isSecureContext) {
-    alert('Push upozornenia vyžadujú zabezpečené HTTPS pripojenie.');
-    return;
-  }
-
-  notificationButton.disabled = true;
-  notificationButton.textContent = 'Aktivujem…';
-  try {
-    let permission = Notification.permission;
-    if (permission === 'default') permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      notificationButton.textContent = 'Zapnúť upozornenia';
-      alert(permission === 'denied'
-        ? 'Upozornenia sú v prehliadači zablokované. Povoľ ich v nastaveniach stránky.'
-        : 'Povolenie upozornení nebolo udelené.');
-      return;
-    }
-
-    const keyResponse = await fetch(PUSH_URL, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
-    const keyData = await keyResponse.json();
-    if (!keyResponse.ok || !keyData.publicKey) throw new Error('Nepodarilo sa načítať VAPID kľúč.');
-
-    const registration = await navigator.serviceWorker.ready;
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
-      });
-    }
-    await savePushSubscription(subscription);
-    notificationButton.textContent = 'Upozornenia sú zapnuté';
-    notificationButton.classList.add('enabled');
-  } catch (error) {
-    console.error('Push subscription failed:', error);
-    notificationButton.textContent = 'Zapnúť upozornenia';
-    alert(error.message || 'Aktivácia upozornení zlyhala.');
-  } finally {
-    notificationButton.disabled = false;
-  }
-}
-
-async function syncExistingSubscription() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window) || Notification.permission !== 'granted') return;
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const subscription = await registration.pushManager.getSubscription();
-    if (subscription) {
-      await savePushSubscription(subscription);
-      notificationButton.textContent = 'Upozornenia sú zapnuté';
-      notificationButton.classList.add('enabled');
-    }
-  } catch (error) {
-    console.warn('Could not sync existing push subscription:', error);
-  }
-}
-
-notificationButton.addEventListener('click', enableNotifications);
-document.querySelector('#refresh').addEventListener('click', loadStatus);
-
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  navigator.serviceWorker.register(new URL('sw.js', import.meta.env.BASE_URL))
-    .catch((error) => console.error('Service worker registration failed:', error));
-}
-
-loadStatus();
-syncExistingSubscription();
+if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL('sw.js',import.meta.env.BASE_URL)).catch(e=>console.warn('SW registration failed',e));}
+loadFunds();checkPush();
