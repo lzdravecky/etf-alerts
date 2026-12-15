@@ -31,3 +31,8 @@
 /* Center reference ETF summary vertically within its container. */
 .reference-status{align-content:center;min-height:54px}
 .reference-line{align-items:center;min-height:28px}
+
+/* Distinguish the ETF's own drawdown from its reference-index alert state. */
+.fund-drawdown{font-size:11px;color:var(--muted);margin-top:7px}
+.fund-reference-state{font-size:11px;color:#83b994;line-height:1.45}
+#app-modal-body{white-space:pre-line}
