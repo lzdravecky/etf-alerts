@@ -1,0 +1,1 @@
+alter table public.etf_monitors add column if not exists eod_last_error text;
