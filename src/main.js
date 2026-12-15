@@ -75,16 +75,14 @@ form.addEventListener('submit',async e=>{
   const added=await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
   form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');
   await loadFunds();
-  const ref=added.reference;
-  const dd=ref?.drawdown_pct;
-  if(ref&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))&&Number(dd)>0){
-    const active=(added.levels||[]).filter(level=>level.triggered).map(level=>'−'+Number(level.threshold_pct)+' %');
-    const status=active.length?'Aktivované hranice: '+active.join(', ')+'. Neboli odoslané žiadne push upozornenia.':'Zatiaľ nie je prekročená žiadna z vybraných hraníc.';
-    showModal('Fond je aktuálne v poklese',ref.symbol+' je '+Number(dd).toFixed(2)+' % pod svojím ATH.\n'+status);
-  }else if(ref&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
-    showModal('Fond bol pridaný','Referenčný '+ref.symbol+' je aktuálne blízko svojho ATH (pokles '+Math.max(0,Number(dd)).toFixed(2)+' %). Sledovanie je aktívne.');
+  const fund=added.history;
+  const dd=fund?.drawdown_pct;
+  if(fund&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
+    const active=thresholds.filter(threshold=>Number(dd)>=threshold).map(threshold=>'−'+threshold+' %');
+    const status=active.length?'Dosiahnuté hranice pri aktuálnej cene fondu: '+active.join(', ')+'. Neboli odoslané žiadne push upozornenia.':'Aktuálne nie je dosiahnutá žiadna z vybraných hraníc.';
+    showModal(Number(dd)>0?'Fond je aktuálne v poklese':'Fond bol pridaný',fund.close+' '+(added.monitor?.etf_currency||'')+' · '+Number(dd).toFixed(2)+' % pod ATH ('+fund.ath+').\\n'+status);
   }else{
-    showModal('Fond bol pridaný','Fond bol pridaný. Aktuálny stav referenčného ETF zatiaľ nie je dostupný; zobrazí sa po najbližšej kontrole.');
+    showModal('Fond bol pridaný','Fond bol pridaný, ale jeho aktuálny stav sa nepodarilo načítať.');
   }
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
