@@ -2,8 +2,9 @@ import './style.css';
 const SUPABASE_URL=import.meta.env.VITE_SUPABASE_URL||'https://ghfahidtliqrycizzdlm.supabase.co';
 const SUPABASE_KEY=import.meta.env.VITE_SUPABASE_ANON_KEY||'sb_publishable_UUZQ79xz9kxguCkS_zyRyQ_GG-sRRVz';
 const API=`${SUPABASE_URL}/functions/v1/manage-monitors`;
+const SEARCH=`${SUPABASE_URL}/functions/v1/search-etfs`;
 const PUSH=`${SUPABASE_URL}/functions/v1/push-subscription`;
-const $=(s)=>document.querySelector(s);
+const $=(s)=>document.querySelector(s);\nlet selectedInstrument=null;\nconst searchButton=$('#search-funds');\nasync function searchFunds(){const q=$('#symbol').value.trim();if(q.length<2){message($('#form-message'),'Zadaj aspoň 2 znaky tickeru alebo názvu.','error');return;}searchButton.disabled=true;searchButton.textContent='Hľadám…';$('#search-results').hidden=false;$('#search-results').innerHTML='<div class="search-hint">Hľadám v katalógu ETF…</div>';try{const data=await api(`${SEARCH}?q=${encodeURIComponent(q)}`);const results=data.results||[];if(!results.length){$('#search-results').innerHTML='<div class="search-hint">Nenašiel som zhodu. Skús iný ticker.</div>';return;}$('#search-results').innerHTML=results.map((item,i)=>{const available=(item.access?.global||'Basic')==='Basic';return `<button class="search-result" type="button" data-result="${i}" ${available?'':'disabled'}><span><strong>${escapeHtml(item.symbol)} · ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.exchange)} · ${escapeHtml(item.currency)} · ${escapeHtml(item.country||'')}</small></span><em>${available?'Dostupné':'Vyžaduje '+escapeHtml(item.access?.global||'vyšší plán')}</em></button>`;}).join('');window.etfSearchResults=results;}catch(e){$('#search-results').innerHTML=`<div class="search-hint">${escapeHtml(e.message)}</div>`;}finally{searchButton.disabled=false;searchButton.textContent='Hľadať';}}\nsearchButton.addEventListener('click',searchFunds);\n$('#symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchFunds();}});\n$('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;message($('#form-message'),`Vybrané: ${item.name} · ${item.exchange}. Teraz nastav hranice poklesu.`,'success');});\n$('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';});
 const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
 function message(el,text,kind=''){el.textContent=text;el.dataset.kind=kind;}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json',...(options.headers||{})}});const data=await r.json();if(!r.ok)throw new Error(data.error||'Požiadavka zlyhala.');return data;}
@@ -25,12 +26,12 @@ async function loadFunds(){
  catch(e){appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
 }
 form.addEventListener('submit',async e=>{
- e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));
+ e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));\n if(!selectedInstrument){message($('#form-message'),'Najprv vyhľadaj ETF a vyber konkrétnu burzu zo zoznamu.','error');return;}
  if(!thresholds.length){message($('#form-message'),'Vyber aspoň jednu percentuálnu hranicu.','error');return;}
  addButton.disabled=true;addButton.textContent='Overujem fond…';message($('#form-message'),'Overujem ticker a dostupnosť dát…');
  try{
-  await api(API,{method:'POST',body:JSON.stringify({symbol:$('#symbol').value,exchange:$('#exchange').value,currency:$('#currency').value,thresholds})});
-  message($('#form-message'),'Fond bol pridaný do sledovania.','success');form.reset();$('#exchange').value='XETRA';
+  await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
+  message($('#form-message'),'Fond bol pridaný do sledovania.','success');form.reset();selectedInstrument=null;$('#exchange').value='';$('#search-results').hidden=true;
   await loadFunds();
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
