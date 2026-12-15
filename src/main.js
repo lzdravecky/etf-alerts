@@ -29,14 +29,23 @@ async function api(url,options={}){
  finally{clearTimeout(timer);}
 }
 function render(data){
- const monitors=data.monitors||[],levels=data.levels||[];
+ const monitors=data.monitors||[],levels=data.levels||[],reference=data.reference;
  $('#fund-count').textContent=`${monitors.length} ${monitors.length===1?'fond':monitors.length<5?'fondy':'fondov'}`;
+ const refEl=$('#reference-status');
+ if(reference?.current_price&&reference?.ath_price){
+  const checked=reference.last_checked_at?new Date(reference.last_checked_at).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit'}):'—';
+  const dd=Number(reference.drawdown_pct||0);
+  refEl.innerHTML=`<strong>SPY ${Number(reference.current_price).toFixed(2)} USD</strong><span>ATH ${Number(reference.ath_price).toFixed(2)} USD</span><span>Pokles −${dd.toFixed(2)} %</span><span>Kontrola ${checked}</span>`;
+ }else refEl.textContent='Referenčný SPY: čaká na prvú kontrolu.';
  if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
  fundList.innerHTML=monitors.map(m=>{
   const ls=levels.filter(l=>l.monitor_id===m.id);
-  const price=m.current_price==null?'Čaká na prvú kontrolu':`${Number(m.current_price).toFixed(2)} ${m.etf_currency}`;
+  const price=m.current_price==null?'Čaká na EODHD dáta':`${Number(m.current_price).toFixed(2)} ${m.etf_currency}`;
+  const ath=m.ath_price==null?'—':`${Number(m.ath_price).toFixed(2)} ${m.etf_currency}`;
+  const checked=m.last_eod_checked_at?new Date(m.last_eod_checked_at).toLocaleString('sk-SK',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zatiaľ nenačítané';
   const chips=ls.map(l=>`<span class="level-chip ${l.triggered?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
-  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>${m.data_status==='ok'?'Posledná cena':m.last_error?'Chyba dát':'Čaká na dáta'}</small></div></div><div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></article>`;
+  const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Ročné ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></article>`;
  }).join('');
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
