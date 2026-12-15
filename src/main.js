@@ -116,7 +116,7 @@ $('#edit-levels-save').addEventListener('click',async()=>{
 function withTimeout(promise,ms,label){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label)),ms))]);}
 function b64ToBytes(value){const pad='='.repeat((4-value.length%4)%4),raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
 const pushButton=$('#enable-notifications');
-function updatePushState(enabled){pushButton.textContent=enabled?'Vypnúť':'Zapnúť';pushButton.dataset.enabled=String(enabled);}
+function updatePushState(enabled){pushButton.textContent=enabled?'Vypnúť':'Zapnúť';pushButton.dataset.enabled=String(enabled);const state=$('#push-state');if(state){state.textContent=enabled?'Aktívne':'Vypnuté';state.hidden=false;}}
 
 async function enablePush(){
  if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){message($('#push-message'),'Tento prehliadač nepodporuje push upozornenia.','error');return;}
