@@ -25,5 +25,5 @@ async function enableNotifications(){
  alert('Povolenie prehliadača je zapnuté. Registráciu zariadenia dokončíme po nastavení VAPID kľúčov.');}
 document.querySelector('#enable-notifications').addEventListener('click',enableNotifications);
 document.querySelector('#refresh').addEventListener('click',loadStatus);
-if('serviceWorker'in navigator&&import.meta.env.PROD)navigator.serviceWorker.register('/sw.js').catch(e=>console.error('Service worker registration failed:',e));
+if('serviceWorker'in navigator&&import.meta.env.PROD)navigator.serviceWorker.register(new URL('sw.js', import.meta.env.BASE_URL)).catch(e=>console.error('Service worker registration failed:',e));
 loadStatus();
