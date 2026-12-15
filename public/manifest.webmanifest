@@ -8,13 +8,7 @@
   "theme_color": "#101713",
   "icons": [
     {
-      "src": "/etf-alerts/apple-touch-icon.png?v=1",
-      "sizes": "180x180",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "/etf-alerts/icon.svg?v=4",
+      "src": "/etf-alerts/icon.svg?v=5",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
