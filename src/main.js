@@ -56,7 +56,7 @@ function render(data){
   if(unseenAth.length){
     for(const item of unseenAth)seenAth[item.id]=item.new_ath_at;
     localStorage.setItem('etf-alert-seen-ath',JSON.stringify(seenAth));
-    const details=unseenAth.map(m=>`${m.etf_symbol}: ${Number(m.ath_price||0).toFixed(2)} ${m.etf_currency}`).join('\\n');
+    const details=unseenAth.map(m=>`${m.etf_symbol}: ${Number(m.ath_price||0).toFixed(2)} ${m.etf_currency}`).join('\n');
     showModal(unseenAth.length===1?'Dosiahnuté nové ATH':'Dosiahnuté nové ATH fondov',details);
   }
 
@@ -81,7 +81,7 @@ form.addEventListener('submit',async e=>{
   if(fund&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
     const active=thresholds.filter(threshold=>Number(dd)>=threshold).map(threshold=>'−'+threshold+' %');
     const status=active.length?'Dosiahnuté hranice pri aktuálnej cene fondu: '+active.join(', ')+'. Hranica '+active.join(', ')+' bola automaticky aktivovaná, ale nebolo odoslané žiadne push upozornenie.':'Aktuálne nie je dosiahnutá žiadna z vybraných hraníc.';
-    showModal(Number(dd)>0?'Fond je aktuálne v poklese':'Fond bol pridaný',fund.close+' '+(added.monitor?.etf_currency||'')+' · '+Number(dd).toFixed(2)+' % pod ATH ('+fund.ath+').\\n'+status);
+    showModal(Number(dd)>0?'Fond je aktuálne v poklese':'Fond bol pridaný',fund.close+' '+(added.monitor?.etf_currency||'')+' · '+Number(dd).toFixed(2)+' % pod ATH ('+fund.ath+').\n'+status);
   }else{
     showModal('Fond bol pridaný','Fond bol pridaný, ale jeho aktuálny stav sa nepodarilo načítať.');
   }
