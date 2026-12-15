@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
       if(refStateError) throw refStateError;
       const refPrice=Number(refState?.current_price)||0,refAth=Number(refState?.ath_price)||0;
       const currentDrawdown=refPrice>0&&refAth>0?(1-refPrice/refAth)*100:0;
-      const rows=thresholds.map((threshold_pct)=>({monitor_id:id,threshold_pct,triggered:currentDrawdown>=threshold_pct,initialized:true,target_price:ath>0?ath*(1-threshold_pct/100):null}));
+      const rows=thresholds.map((threshold_pct)=>({monitor_id:id,threshold_pct,triggered:currentDrawdown>=threshold_pct,initialized:refPrice>0&&refAth>0,target_price:ath>0?ath*(1-threshold_pct/100):null}));
       const {data:updatedLevels,error:insertError}=await db.from("etf_alert_levels").insert(rows).select("*");
       if(insertError) throw insertError;
       return reply({ok:true,levels:updatedLevels});
@@ -177,7 +177,7 @@ Deno.serve(async (req: Request) => {
     if(initialReferenceError) throw initialReferenceError;
     const initialPrice=Number(initialReference?.current_price)||0,initialAth=Number(initialReference?.ath_price)||0;
     const initialDrawdown=initialPrice>0&&initialAth>0?(1-initialPrice/initialAth)*100:0;
-    const rows=thresholds.map((threshold_pct)=>({monitor_id:monitor.id,threshold_pct,triggered:initialDrawdown>=threshold_pct,initialized:true,target_price:history.ath*(1-threshold_pct/100)}));
+    const rows=thresholds.map((threshold_pct)=>({monitor_id:monitor.id,threshold_pct,triggered:initialDrawdown>=threshold_pct,initialized:initialPrice>0&&initialAth>0,target_price:history.ath*(1-threshold_pct/100)}));
     const {data:createdLevels,error:insertError}=await db.from("etf_alert_levels").insert(rows).select("*");
     if(insertError) {
       await db.from("etf_monitors").delete().eq("id",monitor.id);
