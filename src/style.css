@@ -27,3 +27,7 @@
 .fund-card .fund-levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%}
 .fund-card .level-chip{text-align:center;white-space:nowrap;padding:7px 2px;font-size:10px}
 .fund-card .fund-actions{justify-content:flex-end}
+
+/* Center reference ETF summary vertically within its container. */
+.reference-status{align-content:center;min-height:54px}
+.reference-line{align-items:center;min-height:28px}
