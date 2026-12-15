@@ -51,11 +51,89 @@ function renderLevels(levels) {
   `).join('');
 }
 
-function explainNotifications() {
-  alert('Push upozornenia ešte nie sú aktivované. Najprv dokončíme cenový monitoring a následne registráciu zariadení cez Web Push (VAPID).');
+const notificationButton = document.querySelector('#enable-notifications');
+const PUSH_URL = `${SUPABASE_URL}/functions/v1/push-subscription`;
+
+function urlBase64ToUint8Array(value) {
+  const padding = '='.repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map((char) => char.charCodeAt(0)));
 }
 
-document.querySelector('#enable-notifications').addEventListener('click', explainNotifications);
+async function savePushSubscription(subscription) {
+  const response = await fetch(PUSH_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY },
+    body: JSON.stringify(subscription.toJSON()),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Nepodarilo sa uložiť zariadenie.');
+}
+
+async function enableNotifications() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    alert('Tento prehliadač nepodporuje push upozornenia.');
+    return;
+  }
+  if (!window.isSecureContext) {
+    alert('Push upozornenia vyžadujú zabezpečené HTTPS pripojenie.');
+    return;
+  }
+
+  notificationButton.disabled = true;
+  notificationButton.textContent = 'Aktivujem…';
+  try {
+    let permission = Notification.permission;
+    if (permission === 'default') permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      notificationButton.textContent = 'Zapnúť upozornenia';
+      alert(permission === 'denied'
+        ? 'Upozornenia sú v prehliadači zablokované. Povoľ ich v nastaveniach stránky.'
+        : 'Povolenie upozornení nebolo udelené.');
+      return;
+    }
+
+    const keyResponse = await fetch(PUSH_URL, { headers: { apikey: SUPABASE_PUBLISHABLE_KEY } });
+    const keyData = await keyResponse.json();
+    if (!keyResponse.ok || !keyData.publicKey) throw new Error('Nepodarilo sa načítať VAPID kľúč.');
+
+    const registration = await navigator.serviceWorker.ready;
+    let subscription = await registration.pushManager.getSubscription();
+    if (!subscription) {
+      subscription = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(keyData.publicKey),
+      });
+    }
+    await savePushSubscription(subscription);
+    notificationButton.textContent = 'Upozornenia sú zapnuté';
+    notificationButton.classList.add('enabled');
+  } catch (error) {
+    console.error('Push subscription failed:', error);
+    notificationButton.textContent = 'Zapnúť upozornenia';
+    alert(error.message || 'Aktivácia upozornení zlyhala.');
+  } finally {
+    notificationButton.disabled = false;
+  }
+}
+
+async function syncExistingSubscription() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || Notification.permission !== 'granted') return;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const subscription = await registration.pushManager.getSubscription();
+    if (subscription) {
+      await savePushSubscription(subscription);
+      notificationButton.textContent = 'Upozornenia sú zapnuté';
+      notificationButton.classList.add('enabled');
+    }
+  } catch (error) {
+    console.warn('Could not sync existing push subscription:', error);
+  }
+}
+
+notificationButton.addEventListener('click', enableNotifications);
 document.querySelector('#refresh').addEventListener('click', loadStatus);
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
