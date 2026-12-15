@@ -21,3 +21,9 @@
 .edit-threshold-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 14px}
 .edit-threshold-options .threshold-option span{min-height:54px;padding:13px;font-size:15px}
 @media(min-width:420px){.fund-card .fund-bottom{flex-wrap:nowrap}.fund-card .fund-levels{flex:1}.fund-card .fund-actions{flex-shrink:0}}
+
+/* Keep all four alert thresholds on one row on mobile; actions below. */
+.fund-card .fund-bottom{display:flex;flex-direction:column;align-items:stretch;gap:12px}
+.fund-card .fund-levels{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;width:100%}
+.fund-card .level-chip{text-align:center;white-space:nowrap;padding:7px 2px;font-size:10px}
+.fund-card .fund-actions{justify-content:flex-end}
