@@ -23,6 +23,8 @@ Deno.serve(async (req: Request) => {
 
     const body = await req.json();
     const endpoint = typeof body?.endpoint === "string" ? body.endpoint : "";
+    const ownerId = typeof body?.owner_id === "string" ? body.owner_id : "";
+    if (!/^[0-9a-f-]{36}$/i.test(ownerId)) return json({ error: "Missing device identifier." }, 400);
     if (!endpoint.startsWith("https://")) return json({ error: "Invalid push endpoint." }, 400);
 
     if (req.method === "POST") {
@@ -32,14 +34,14 @@ Deno.serve(async (req: Request) => {
         return json({ error: "Invalid push subscription keys." }, 400);
       }
       const { error } = await admin.from("etf_push_subscriptions").upsert(
-        { endpoint, p256dh, auth, updated_at: new Date().toISOString() },
+        { endpoint, owner_id: ownerId, p256dh, auth, updated_at: new Date().toISOString() },
         { onConflict: "endpoint" },
       );
       if (error) throw error;
       return json({ ok: true });
     }
 
-    const { error } = await admin.from("etf_push_subscriptions").delete().eq("endpoint", endpoint);
+    const { error } = await admin.from("etf_push_subscriptions").delete().eq("endpoint", endpoint).eq("owner_id", ownerId);
     if (error) throw error;
     return json({ ok: true });
   } catch (error) {
