@@ -3,7 +3,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.1";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "apikey, authorization, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
 };
 const reply = (data: unknown, status=200) =>
   new Response(JSON.stringify(data), {status, headers:{...cors,"Content-Type":"application/json"}});
@@ -62,7 +62,7 @@ async function loadEodHistory(symbol: string, exchange: string, token: string) {
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", {headers:cors});
-  if (!["GET","POST","DELETE"].includes(req.method)) return reply({error:"Method not allowed"},405);
+  if (!["GET","POST","PATCH","DELETE"].includes(req.method)) return reply({error:"Method not allowed"},405);
   try {
     const url=Deno.env.get("SUPABASE_URL")!;
     const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -93,6 +93,22 @@ Deno.serve(async (req: Request) => {
     const id=typeof body.id==="string"?body.id:null;
     const ownerId=typeof body.owner_id==="string"?body.owner_id:"";
     if(!/^[0-9a-f-]{36}$/i.test(ownerId)) return reply({error:"Chýba identifikátor zariadenia."},400);
+    if(req.method==="PATCH") {
+      if(!id) return reply({error:"Chýba ID fondu."},400);
+      const thresholds=[...new Set((Array.isArray(body.thresholds)?body.thresholds:[])
+        .map(Number).filter((n)=>Number.isFinite(n)&&n>=1&&n<=90))].sort((a,b)=>a-b);
+      if(!thresholds.length) return reply({error:"Vyber aspoň jednu hranicu upozornenia."},400);
+      const {data:owned,error:ownedError}=await db.from("etf_monitors").select("id,ath_price").eq("id",id).eq("owner_id",ownerId).maybeSingle();
+      if(ownedError) throw ownedError;
+      if(!owned) return reply({error:"Fond sa nenašiel v tomto zariadení."},404);
+      const {error:deleteError}=await db.from("etf_alert_levels").delete().eq("monitor_id",id);
+      if(deleteError) throw deleteError;
+      const ath=Number(owned.ath_price)||0;
+      const rows=thresholds.map((threshold_pct)=>({monitor_id:id,threshold_pct,triggered:false,target_price:ath>0?ath*(1-threshold_pct/100):null}));
+      const {data:updatedLevels,error:insertError}=await db.from("etf_alert_levels").insert(rows).select("*");
+      if(insertError) throw insertError;
+      return reply({ok:true,levels:updatedLevels});
+    }
     if(req.method==="DELETE"){
       if(!id) return reply({error:"Chýba ID fondu."},400);
       const {data:owned,error:ownedError}=await db.from("etf_monitors").select("id").eq("id",id).eq("owner_id",ownerId).maybeSingle();
@@ -145,42 +161,6 @@ Deno.serve(async (req: Request) => {
       symbol:reference.symbol,exchange:reference.exchange,currency:reference.currency,data_status:"pending",
     },{onConflict:"symbol"});
     if(referenceSeedError) throw referenceSeedError;
-
-    // First-time reference snapshot: use the last available quote even when the US market is closed.
-    const twelveKey=Deno.env.get("TWELVE_DATA_API_KEY");
-    const {data:referenceRow,error:referenceReadError}=await db.from("etf_market_reference")
-      .select("*").eq("symbol",reference.symbol).single();
-    if(referenceReadError) throw referenceReadError;
-    if((!Number(referenceRow.current_price)||!Number(referenceRow.ath_price))&&twelveKey) {
-      const quoteUrl=new URL("https://api.twelvedata.com/quote");
-      quoteUrl.searchParams.set("symbol",reference.symbol);
-      quoteUrl.searchParams.set("mic_code",reference.exchange);
-      quoteUrl.searchParams.set("apikey",twelveKey);
-      const quoteResponse=await fetch(quoteUrl);
-      const quote=await quoteResponse.json();
-      const quotePrice=Number(quote.price??quote.close);
-      if(quoteResponse.ok&&quote.status!=="error"&&!quote.code&&Number.isFinite(quotePrice)&&quotePrice>0) {
-        const historyUrl=new URL("https://api.twelvedata.com/time_series");
-        historyUrl.searchParams.set("symbol",reference.symbol);
-        historyUrl.searchParams.set("mic_code",reference.exchange);
-        historyUrl.searchParams.set("interval","1day");
-        historyUrl.searchParams.set("outputsize","5000");
-        historyUrl.searchParams.set("order","ASC");
-        historyUrl.searchParams.set("apikey",twelveKey);
-        const historyResponse=await fetch(historyUrl);
-        const historyData=await historyResponse.json();
-        const highs=Array.isArray(historyData.values)
-          ? historyData.values.map((row:any)=>Number(row.high)).filter((v:number)=>Number.isFinite(v)&&v>0)
-          : [];
-        const referenceAth=Math.max(Number(referenceRow.ath_price)||0,...highs,quotePrice);
-        const {error:referenceUpdateError}=await db.from("etf_market_reference").update({
-          current_price:quotePrice,ath_price:referenceAth,last_checked_at:now,
-          data_status:"ok",last_error:null,updated_at:now,
-        }).eq("symbol",reference.symbol);
-        if(referenceUpdateError) throw referenceUpdateError;
-      }
-    }
-
     const {data:monitor,error}=await db.from("etf_monitors").insert({
       owner_id:ownerId,etf_symbol:symbol,etf_exchange:exchange,etf_currency:currency,
       reference_symbol:reference.symbol,reference_exchange:reference.exchange,reference_currency:reference.currency,
