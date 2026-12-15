@@ -98,13 +98,17 @@ Deno.serve(async (req: Request) => {
       const thresholds=[...new Set((Array.isArray(body.thresholds)?body.thresholds:[])
         .map(Number).filter((n)=>Number.isFinite(n)&&n>=1&&n<=90))].sort((a,b)=>a-b);
       if(!thresholds.length) return reply({error:"Vyber aspoň jednu hranicu upozornenia."},400);
-      const {data:owned,error:ownedError}=await db.from("etf_monitors").select("id,ath_price").eq("id",id).eq("owner_id",ownerId).maybeSingle();
+      const {data:owned,error:ownedError}=await db.from("etf_monitors").select("id,ath_price,reference_symbol").eq("id",id).eq("owner_id",ownerId).maybeSingle();
       if(ownedError) throw ownedError;
       if(!owned) return reply({error:"Fond sa nenašiel v tomto zariadení."},404);
       const {error:deleteError}=await db.from("etf_alert_levels").delete().eq("monitor_id",id);
       if(deleteError) throw deleteError;
       const ath=Number(owned.ath_price)||0;
-      const rows=thresholds.map((threshold_pct)=>({monitor_id:id,threshold_pct,triggered:false,target_price:ath>0?ath*(1-threshold_pct/100):null}));
+      const {data:refState,error:refStateError}=await db.from("etf_market_reference").select("current_price,ath_price").eq("symbol",owned.reference_symbol).maybeSingle();
+      if(refStateError) throw refStateError;
+      const refPrice=Number(refState?.current_price)||0,refAth=Number(refState?.ath_price)||0;
+      const currentDrawdown=refPrice>0&&refAth>0?(1-refPrice/refAth)*100:0;
+      const rows=thresholds.map((threshold_pct)=>({monitor_id:id,threshold_pct,triggered:currentDrawdown>=threshold_pct,initialized:true,target_price:ath>0?ath*(1-threshold_pct/100):null}));
       const {data:updatedLevels,error:insertError}=await db.from("etf_alert_levels").insert(rows).select("*");
       if(insertError) throw insertError;
       return reply({ok:true,levels:updatedLevels});
@@ -169,7 +173,11 @@ Deno.serve(async (req: Request) => {
       market_open:false,
     }).select("*").single();
     if(error) throw error;
-    const rows=thresholds.map((threshold_pct)=>({monitor_id:monitor.id,threshold_pct,triggered:false,target_price:history.ath*(1-threshold_pct/100)}));
+    const {data:initialReference,error:initialReferenceError}=await db.from("etf_market_reference").select("current_price,ath_price").eq("symbol",reference.symbol).maybeSingle();
+    if(initialReferenceError) throw initialReferenceError;
+    const initialPrice=Number(initialReference?.current_price)||0,initialAth=Number(initialReference?.ath_price)||0;
+    const initialDrawdown=initialPrice>0&&initialAth>0?(1-initialPrice/initialAth)*100:0;
+    const rows=thresholds.map((threshold_pct)=>({monitor_id:monitor.id,threshold_pct,triggered:initialDrawdown>=threshold_pct,initialized:true,target_price:history.ath*(1-threshold_pct/100)}));
     const {data:createdLevels,error:insertError}=await db.from("etf_alert_levels").insert(rows).select("*");
     if(insertError) {
       await db.from("etf_monitors").delete().eq("id",monitor.id);
