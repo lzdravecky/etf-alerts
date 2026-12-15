@@ -8,6 +8,16 @@ const cors = {
 const reply = (data: unknown, status=200) =>
   new Response(JSON.stringify(data), {status, headers:{...cors,"Content-Type":"application/json"}});
 
+function referenceFor(symbol: string) {
+  const base = symbol.toUpperCase().split(".")[0];
+  const mapping: Record<string,{symbol:string;exchange:string;currency:string}> = {
+    SXR8:{symbol:"SPY",exchange:"ARCX",currency:"USD"},
+    EQQQ:{symbol:"QQQ",exchange:"XNMS",currency:"USD"},
+    EUNL:{symbol:"URTH",exchange:"ARCX",currency:"USD"},
+  };
+  return mapping[base] ?? {symbol:"SPY",exchange:"ARCX",currency:"USD"};
+}
+
 function eodExchange(exchange: string) {
   const value = exchange.toUpperCase();
   if (value === "XETR" || value === "XETRA") return "XETRA";
@@ -67,11 +77,17 @@ Deno.serve(async (req: Request) => {
         ? await db.from("etf_alert_levels").select("*").in("monitor_id",ids).order("threshold_pct")
         : {data:[],error:null};
       if(levelError) throw levelError;
-      const {data:reference, error:referenceError}=await db.from("etf_market_reference").select("*").eq("id",1).maybeSingle();
+      const {data:references, error:referenceError}=await db.from("etf_market_reference").select("*").order("id");
       if(referenceError) throw referenceError;
+      const reference=references?.find((item:any)=>item.symbol==="SPY")??null;
       const drawdownPct=reference?.current_price && reference?.ath_price
         ? (1-Number(reference.current_price)/Number(reference.ath_price))*100 : null;
-      return reply({monitors:monitors??[],levels:levels??[],reference:reference?{...reference,drawdown_pct:drawdownPct}:null});
+      const referenceList=(references??[]).map((item:any)=>({
+        ...item,
+        drawdown_pct:item.current_price && item.ath_price
+          ? (1-Number(item.current_price)/Number(item.ath_price))*100 : null,
+      }));
+      return reply({monitors:monitors??[],levels:levels??[],reference:reference?{...reference,drawdown_pct:drawdownPct}:null,references:referenceList});
     }
     const body=await req.json();
     const id=typeof body.id==="string"?body.id:null;
@@ -84,8 +100,16 @@ Deno.serve(async (req: Request) => {
       if(!owned) return reply({error:"Fond sa nenašiel v tomto zariadení."},404);
       const {error:levelError}=await db.from("etf_alert_levels").delete().eq("monitor_id",id);
       if(levelError) throw levelError;
+      const {data:removed,error:removeReadError}=await db.from("etf_monitors").select("reference_symbol").eq("id",id).eq("owner_id",ownerId).single();
+      if(removeReadError) throw removeReadError;
       const {error}=await db.from("etf_monitors").delete().eq("id",id).eq("owner_id",ownerId);
       if(error) throw error;
+      const {count:remaining,error:remainingError}=await db.from("etf_monitors").select("id",{count:"exact",head:true}).eq("reference_symbol",removed.reference_symbol);
+      if(remainingError) throw remainingError;
+      if(!remaining) {
+        const {error:referenceDeleteError}=await db.from("etf_market_reference").delete().eq("symbol",removed.reference_symbol);
+        if(referenceDeleteError) throw referenceDeleteError;
+      }
       return reply({ok:true});
     }
     const symbol=String(body.symbol??"").trim().toUpperCase();
@@ -102,12 +126,30 @@ Deno.serve(async (req: Request) => {
     const eodToken=Deno.env.get("EODHD_API_TOKEN");
     if(!eodToken) return reply({error:"V Supabase ešte nie je nastavený EODHD_API_TOKEN."},503);
     const eodEx=eodExchange(exchange);
-    const history=await loadEodHistory(symbol,eodEx,eodToken);
+    const now=new Date().toISOString();
+    let history:any=null;
+    const {data:storedAth,error:athReadError}=await db.from("etf_fund_ath").select("*").eq("symbol",symbol).eq("exchange",exchange).maybeSingle();
+    if(athReadError) throw athReadError;
+    if(storedAth) {
+      history={close:Number(storedAth.current_price),ath:Number(storedAth.ath_price),date:storedAth.updated_at.slice(0,10)};
+    } else {
+      history=await loadEodHistory(symbol,eodEx,eodToken);
+      const {error:athInsertError}=await db.from("etf_fund_ath").upsert({
+        symbol,exchange,currency,current_price:history.close,ath_price:history.ath,updated_at:now,
+      },{onConflict:"symbol,exchange"});
+      if(athInsertError) throw athInsertError;
+    }
+    const reference=referenceFor(symbol);
+    const {error:referenceSeedError}=await db.from("etf_market_reference").upsert({
+      id:reference.symbol==="SPY"?1:reference.symbol==="QQQ"?2:3,
+      symbol:reference.symbol,exchange:reference.exchange,currency:reference.currency,data_status:"pending",
+    },{onConflict:"symbol"});
+    if(referenceSeedError) throw referenceSeedError;
     const {data:monitor,error}=await db.from("etf_monitors").insert({
       owner_id:ownerId,etf_symbol:symbol,etf_exchange:exchange,etf_currency:currency,
-      reference_symbol:"SPY",reference_exchange:"XNYS",reference_currency:"USD",
+      reference_symbol:reference.symbol,reference_exchange:reference.exchange,reference_currency:reference.currency,
       current_price:history.close,ath_price:history.ath,data_status:"ok",
-      last_checked_at:new Date().toISOString(),last_eod_checked_at:new Date().toISOString(),eod_history_loaded_at:new Date().toISOString(),
+      last_checked_at:now,last_eod_checked_at:now,eod_history_loaded_at:now,
       market_open:false,
     }).select("*").single();
     if(error) throw error;
