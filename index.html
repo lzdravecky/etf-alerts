@@ -15,10 +15,11 @@
 <p class="muted help">Zadaj ticker a burzu, na ktorej sa ETF obchoduje. Fondy si pridávaš sám – nič nesledujeme bez tvojho výberu.</p>
 <form id="add-fund-form">
 <div class="field-grid">
-<label class="field"><span>Ticker ETF</span><input id="symbol" name="symbol" placeholder="napr. SXR8" maxlength="24" autocomplete="off" required/></label>
-<label class="field"><span>Burza</span><input id="exchange" name="exchange" placeholder="napr. XETRA" maxlength="32" value="XETRA" required/></label>
+<label class="field ticker-field"><span>Vyhľadaj ETF podľa tickeru alebo názvu</span><div class="search-row"><input id="symbol" name="symbol" placeholder="napr. SXR8 alebo Nasdaq 100" maxlength="40" autocomplete="off" required/><button class="search-button" id="search-funds" type="button">Hľadať</button></div></label>
+<label class="field"><span>Burza</span><input id="exchange" name="exchange" placeholder="Vyber fond nižšie" maxlength="32" readonly required/></label>
 <label class="field currency-field"><span>Mena</span><select id="currency" name="currency"><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="CHF">CHF</option></select></label>
 </div>
+<div id="search-results" class="search-results" hidden></div>
 <div class="threshold-heading"><span>Pri akom poklese ťa upozorniť?</span><small>Vyber aspoň jednu hranicu</small></div>
 <div class="threshold-options">
 <label class="threshold-option"><input type="checkbox" name="threshold" value="5" checked/><span>−5 %</span></label>
