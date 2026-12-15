@@ -12,8 +12,8 @@ const searchButton=$('#search-funds');
 async function searchFunds(){const q=$('#symbol').value.trim();if(q.length<2){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];message($('#form-message'),'Zadaj aspoň 2 znaky tickeru alebo názvu.','error');return;}window.etfSearchResults=[];searchButton.disabled=true;searchButton.textContent='Hľadám…';$('#search-results').hidden=false;$('#search-results').innerHTML='<div class="search-hint">Hľadám v katalógu ETF…</div>';try{const data=await api(`${SEARCH}?q=${encodeURIComponent(q)}`);const results=data.results||[];if(!results.length){$('#search-results').innerHTML='<div class="search-hint">Nenašiel som zhodu. Skús iný ticker.</div>';return;}$('#search-results').innerHTML=results.map((item,i)=>{return `<button class="search-result" type="button" data-result="${i}"><span><strong>${escapeHtml(item.symbol)} · ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.exchange)} · ${escapeHtml(item.currency)} · ${escapeHtml(item.country||'')}</small></span><em>Overí EODHD</em></button>`;}).join('');window.etfSearchResults=results;}catch(e){$('#search-results').innerHTML=`<div class="search-hint">${escapeHtml(e.message)}</div>`;}finally{searchButton.disabled=false;searchButton.textContent='Hľadať';}}
 searchButton.addEventListener('click',searchFunds);
 $('#symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchFunds();}});
-$('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;message($('#form-message'),`Vybrané: ${item.name} · ${item.exchange}. Teraz nastav hranice poklesu.`,'success');});
-$('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';if(!$('#symbol').value.trim()){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];}});
+$('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;$('#selected-fund').textContent=`Vybrané: ${item.name} · ${item.exchange}.`;message($('#form-message'),'','');});
+$('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';if(!$('#symbol').value.trim()){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];}});
 const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
 function message(el,text,kind=''){el.textContent=text;el.dataset.kind=kind;}
 async function api(url,options={}){
@@ -38,7 +38,7 @@ function render(data){
  refEl.innerHTML=monitors.length?references.map(r=>{
   const checked=r.last_checked_at?new Date(r.last_checked_at).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit'}):'—';
   const dd=Number(r.drawdown_pct||0);
-  return `<div class="reference-line"><strong>${escapeHtml(r.symbol)} ${Number(r.current_price||0).toFixed(2)} USD</strong><span>ATH ${Number(r.ath_price||0).toFixed(2)} USD</span><span>Pokles −${dd.toFixed(2)} %</span><small>Kontrola ${checked}</small></div>`;
+  const price=Number(r.current_price)>0?`${Number(r.current_price).toFixed(2)} USD`:'Čaká na cenu';const ath=Number(r.ath_price)>0?`${Number(r.ath_price).toFixed(2)} USD`:'—';const drawdown=Number(r.current_price)>0&&Number(r.ath_price)>0?`Pokles −${dd.toFixed(2)} %`:'Pokles —';return `<div class="reference-line"><strong>${escapeHtml(r.symbol)} ${price}</strong><span>ATH ${ath}</span><span>${drawdown}</span><small>Kontrola ${checked}</small></div>`;
  }).join(''):'';
  if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
  fundList.innerHTML=monitors.map(m=>{
@@ -53,9 +53,9 @@ function render(data){
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 async function loadFunds(){
- appStatus.textContent='Načítavam fondy…';
- try{const data=await api(API);render(data);appStatus.textContent='Aplikácia pripravená';appStatus.dataset.kind='ok';}
- catch(e){appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
+ appStatus.hidden=true;
+ try{const data=await api(API);render(data);appStatus.hidden=true;}
+ catch(e){appStatus.hidden=false;appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));
@@ -64,22 +64,23 @@ form.addEventListener('submit',async e=>{
  addButton.disabled=true;addButton.textContent='Overujem fond…';message($('#form-message'),'Overujem ticker a dostupnosť dát…');
  try{
   await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
-  message($('#form-message'),'Fond bol pridaný do sledovania.','success');form.reset();selectedInstrument=null;$('#exchange').value='';$('#search-results').hidden=true;
+  form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;showModal('Fond bol pridaný','Fond bol úspešne pridaný do tvojho zoznamu sledovaných ETF.');
   await loadFunds();
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
 fundList.addEventListener('click',async e=>{
  const button=e.target.closest('[data-remove]');if(!button)return;
- if(!confirm('Naozaj chceš odstrániť tento fond aj jeho hranice upozornení?'))return;
+ const card=button.closest('.fund-card');const symbol=card?.querySelector('.fund-title')?.textContent||'fond';const ok=await confirmModal('Odstrániť fond?',`Naozaj chceš odstrániť ${symbol} aj jeho hranice upozornení?`);if(!ok)return;
  button.disabled=true;button.textContent='Mažem…';
  try{await api(API,{method:'DELETE',body:JSON.stringify({id:button.dataset.remove})});await loadFunds();}
- catch(err){button.disabled=false;button.textContent='Odstrániť';alert(err.message);}
+ catch(err){button.disabled=false;button.textContent='Odstrániť';showModal('Odstránenie sa nepodarilo',err.message);}
 });
 function withTimeout(promise,ms,label){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label)),ms))]);}
 function b64ToBytes(value){const pad='='.repeat((4-value.length%4)%4),raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
 const pushButton=$('#enable-notifications');
-function updatePushState(enabled,text){$('#push-state').textContent=enabled?'Zapnuté':'Vypnuté';message($('#push-message'),text,enabled?'success':'');pushButton.textContent=enabled?'Push upozornenia sú zapnuté':'Zapnúť push upozornenia';}
+function updatePushState(enabled,text){$('#push-state').textContent=enabled?'Zapnuté':'Vypnuté';message($('#push-message'),text,enabled?'success':'');pushButton.textContent=enabled?'Vypnúť push upozornenia':'Zapnúť push upozornenia';pushButton.dataset.enabled=String(enabled);}
+
 async function enablePush(){
  if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){message($('#push-message'),'Tento prehliadač nepodporuje push upozornenia.','error');return;}
  pushButton.disabled=true;pushButton.textContent='Čakám na povolenie…';
@@ -99,11 +100,26 @@ async function enablePush(){
  }catch(err){updatePushState(false,err.message||'Aktivácia upozornení zlyhala.');message($('#push-message'),err.message||'Aktivácia upozornení zlyhala.','error');}
  finally{pushButton.disabled=false;}
 }
-pushButton.addEventListener('click',enablePush);
+async function disablePush(){
+ pushButton.disabled=true;
+ try{
+  const registration=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));
+  const subscription=await registration?.pushManager.getSubscription();
+  if(subscription){await api(PUSH,{method:'DELETE',body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();}
+  updatePushState(false,'Push upozornenia sú vypnuté pre toto zariadenie.');
+ }catch(err){message($('#push-message'),err.message||'Vypnutie upozornení zlyhalo.','error');}
+ finally{pushButton.disabled=false;}
+}
+pushButton.addEventListener('click',()=>pushButton.dataset.enabled==='true'?disablePush():enablePush());
 async function checkPush(){
  if(!('Notification'in window)||Notification.permission!=='granted')return;
  try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify(sub.toJSON())});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
  catch(e){console.warn('Push registration sync failed',e);}
 }
-if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL('sw.js',import.meta.env.BASE_URL)).catch(e=>console.warn('SW registration failed',e));}
+if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin)).catch(e=>console.warn('SW registration failed',e));}
+function showModal(title,body){$('#app-modal-title').textContent=title;$('#app-modal-body').textContent=body;$('#app-modal').showModal();}
+function confirmModal(title,body){return new Promise(resolve=>{const dialog=$('#app-confirm');$('#confirm-title').textContent=title;$('#confirm-body').textContent=body;dialog.returnValue='cancel';dialog.showModal();dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});});}
+$('#app-modal-close').addEventListener('click',()=>$('#app-modal').close());
+$('#confirm-cancel').addEventListener('click',()=>$('#app-confirm').close('cancel'));
+$('#confirm-accept').addEventListener('click',()=>$('#app-confirm').close('confirm'));
 loadFunds();checkPush();
