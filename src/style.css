@@ -16,3 +16,8 @@
 .dialog-content{padding:24px;text-align:center}.dialog-mark{display:grid;place-items:center;margin:0 auto 13px;width:42px;height:42px;border-radius:50%;background:#24402e;color:var(--green);font-size:22px;font-weight:700}.dialog-mark.warning{background:#402b25;color:#efaaa0}.dialog-content h2{font:700 19px Manrope,sans-serif;margin:0 0 9px}.dialog-content p{font-size:12px;line-height:1.55;color:var(--muted);margin:0 0 20px}.dialog-content .primary{width:100%}.dialog-actions{display:flex;gap:9px}.dialog-actions button{flex:1}.secondary{background:#26372b;color:#d9e5dc;border:1px solid #435448}.danger{background:#573530;color:#ffd2cc}
 
 .fund-actions{display:flex;align-items:center;gap:7px}.edit-fund{background:#26372b;color:var(--green);border:1px solid #45614c;padding:7px 10px;font-size:10px}.edit-threshold-options{margin:8px 0 16px}.edit-levels-content .dialog-actions{margin-top:12px}.edit-levels-content .form-message{min-height:15px}
+
+/* Alert threshold editor: balanced two-column layout */
+.edit-threshold-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:18px 0 14px}
+.edit-threshold-options .threshold-option span{min-height:54px;padding:13px;font-size:15px}
+@media(min-width:420px){.fund-card .fund-bottom{flex-wrap:nowrap}.fund-card .fund-levels{flex:1}.fund-card .fund-actions{flex-shrink:0}}
