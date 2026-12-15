@@ -10,11 +10,11 @@ function isMarketSession(exchange:string,now=new Date()){
   const day=get("weekday"),m=Number(get("hour"))*60+Number(get("minute"));
   return ["Mon","Tue","Wed","Thu","Fri"].includes(day)&&(exchange==="XETR"?(m>=540&&m<1050):(m>=570&&m<960));
 }
-async function sendPush(admin:ReturnType<typeof createClient>,levels:number[],symbol:string,price:number,currency:string){
+async function sendPush(admin:ReturnType<typeof createClient>,levels:number[],symbol:string,price:number,currency:string,ownerId:string){
   if(!levels.length)return {sent:0,failed:0};
   const {data:privateKey,error:keyError}=await admin.rpc("get_etf_vapid_private_key");
   if(keyError||!privateKey)throw new Error("VAPID private key unavailable");
-  const {data:subs,error}=await admin.from("etf_push_subscriptions").select("id,endpoint,p256dh,auth");
+  const {data:subs,error}=await admin.from("etf_push_subscriptions").select("id,endpoint,p256dh,auth").eq("owner_id",ownerId);
   if(error)throw error;
   webpush.setVapidDetails(APP_URL,VAPID_PUBLIC_KEY,privateKey);
   let sent=0,failed=0;
@@ -78,7 +78,7 @@ Deno.serve(async(req:Request)=>{
     const {error:he}=await db.from("etf_price_history").insert({monitor_id:monitor.id,symbol:monitor.reference_symbol,price,price_at:now,source:"twelve_data"});
     if(he)throw he;
     let push={sent:0,failed:0};
-    if(newly.length)push=await sendPush(db,newly,monitor.etf_symbol,price,monitor.etf_currency);
+    if(newly.length)push=await sendPush(db,newly,monitor.etf_symbol,price,monitor.etf_currency,monitor.owner_id);
     results.push({symbol:monitor.etf_symbol,ok:true,price,ath:nextAth,newly_triggered:newly,push});
    }catch(e){
     const message=e instanceof Error?e.message:"Unknown market check error";
