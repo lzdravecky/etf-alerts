@@ -48,7 +48,7 @@ function render(data){
   const checked=m.last_eod_checked_at?new Date(m.last_eod_checked_at).toLocaleString('sk-SK',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zatiaľ nenačítané';
   const chips=ls.map(l=>`<span class="level-chip ${l.triggered?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
-  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></article>`;
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -61,20 +61,38 @@ form.addEventListener('submit',async e=>{
  e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));
  if(!selectedInstrument){message($('#form-message'),'Najprv vyhľadaj ETF a vyber konkrétnu burzu zo zoznamu.','error');return;}
  if(!thresholds.length){message($('#form-message'),'Vyber aspoň jednu percentuálnu hranicu.','error');return;}
- addButton.disabled=true;addButton.textContent='Overujem fond…';message($('#form-message'),'Overujem ticker a dostupnosť dát…');
+ addButton.disabled=true;addButton.textContent='Pridávam fond…';message($('#form-message'),'Pridávam fond do sledovania…');
  try{
   await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
-  form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;showModal('Fond bol pridaný','Fond bol úspešne pridaný do tvojho zoznamu sledovaných ETF.');
+  form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');showModal('Fond bol pridaný','Fond bol úspešne pridaný do tvojho zoznamu sledovaných ETF.');
   await loadFunds();
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
 fundList.addEventListener('click',async e=>{
+ const edit=e.target.closest('[data-edit]');
+ if(edit){const card=edit.closest('.fund-card');const symbol=card?.querySelector('.fund-title')?.textContent||'fond';const current=[...card.querySelectorAll('.level-chip')].map(x=>Number(x.textContent.replace(/[^0-9.]/g,'')));openEditLevels(edit.dataset.edit,symbol,current);return;}
  const button=e.target.closest('[data-remove]');if(!button)return;
  const card=button.closest('.fund-card');const symbol=card?.querySelector('.fund-title')?.textContent||'fond';const ok=await confirmModal('Odstrániť fond?',`Naozaj chceš odstrániť ${symbol} aj jeho hranice upozornení?`);if(!ok)return;
  button.disabled=true;button.textContent='Mažem…';
  try{await api(API,{method:'DELETE',body:JSON.stringify({id:button.dataset.remove})});await loadFunds();}
  catch(err){button.disabled=false;button.textContent='Odstrániť';showModal('Odstránenie sa nepodarilo',err.message);}
+});
+
+function openEditLevels(id,symbol,current){
+ const dialog=$('#edit-levels-dialog');$('#edit-levels-title').textContent=`Upraviť hranice · ${symbol}`;
+ for(const input of dialog.querySelectorAll('input[name="edit-threshold"]'))input.checked=current.includes(Number(input.value));
+ dialog.dataset.monitorId=id;$('#edit-levels-message').textContent='';dialog.showModal();
+}
+$('#edit-levels-cancel').addEventListener('click',()=>$('#edit-levels-dialog').close());
+$('#edit-levels-save').addEventListener('click',async()=>{
+ const dialog=$('#edit-levels-dialog'),id=dialog.dataset.monitorId;
+ const thresholds=[...dialog.querySelectorAll('input[name="edit-threshold"]:checked')].map(x=>Number(x.value));
+ if(!thresholds.length){$('#edit-levels-message').textContent='Vyber aspoň jednu hranicu.';$('#edit-levels-message').dataset.kind='error';return;}
+ const save=$('#edit-levels-save');save.disabled=true;
+ try{await api(API,{method:'PATCH',body:JSON.stringify({id,thresholds})});dialog.close();await loadFunds();showModal('Hranice boli upravené','Nové hranice upozornení boli uložené.');}
+ catch(err){$('#edit-levels-message').textContent=err.message;$('#edit-levels-message').dataset.kind='error';}
+ finally{save.disabled=false;}
 });
 function withTimeout(promise,ms,label){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label)),ms))]);}
 function b64ToBytes(value){const pad='='.repeat((4-value.length%4)%4),raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
@@ -83,11 +101,11 @@ function updatePushState(enabled,text){$('#push-state').textContent=enabled?'Zap
 
 async function enablePush(){
  if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){message($('#push-message'),'Tento prehliadač nepodporuje push upozornenia.','error');return;}
- pushButton.disabled=true;pushButton.textContent='Čakám na povolenie…';
+ pushButton.disabled=true;
  try{
   const permission=Notification.permission==='granted'?'granted':await withTimeout(Notification.requestPermission(),15000,'Prehliadač neodpovedal na žiadosť o povolenie.');
   if(permission!=='granted')throw new Error(permission==='denied'?'Upozornenia sú zablokované v nastaveniach prehliadača.':'Povolenie upozornení nebolo udelené.');
-  pushButton.textContent='Registrujem zariadenie…';
+  
   const registration=await withTimeout(navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin)),10000,'Registrácia Service Worker trvá príliš dlho.');
   await withTimeout(registration.update(),10000,'Service Worker sa nepodarilo aktualizovať.');
   let subscription=await withTimeout(registration.pushManager.getSubscription(),10000,'Prehliadač neodpovedá pri kontrole push registrácie.');
@@ -96,8 +114,8 @@ async function enablePush(){
    subscription=await withTimeout(registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(key.publicKey)}),15000,'Registrácia push upozornení vypršala.');
   }
   await withTimeout(api(PUSH,{method:'POST',body:JSON.stringify({...subscription.toJSON(),owner_id:OWNER_ID})}),10000,'Uloženie zariadenia trvá príliš dlho.');
-  updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');
- }catch(err){updatePushState(false,err.message||'Aktivácia upozornení zlyhala.');message($('#push-message'),err.message||'Aktivácia upozornení zlyhala.','error');}
+  updatePushState(true,'Upozornenia sú zapnuté.');
+ }catch(err){message($('#push-message'),err.message||'Aktivácia upozornení zlyhala.','error');}
  finally{pushButton.disabled=false;}
 }
 async function disablePush(){
@@ -105,8 +123,8 @@ async function disablePush(){
  try{
   const registration=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));
   const subscription=await registration?.pushManager.getSubscription();
-  if(subscription){await api(PUSH,{method:'DELETE',body:JSON.stringify({endpoint:subscription.endpoint})});await subscription.unsubscribe();}
-  updatePushState(false,'Push upozornenia sú vypnuté pre toto zariadenie.');
+  if(subscription){await api(PUSH,{method:'DELETE',body:JSON.stringify({endpoint:subscription.endpoint,owner_id:OWNER_ID})});await subscription.unsubscribe();}
+  updatePushState(false,'Upozornenia sú vypnuté.');
  }catch(err){message($('#push-message'),err.message||'Vypnutie upozornení zlyhalo.','error');}
  finally{pushButton.disabled=false;}
 }
@@ -116,7 +134,7 @@ async function checkPush(){
  try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify(sub.toJSON())});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
  catch(e){console.warn('Push registration sync failed',e);}
 }
-if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin)).catch(e=>console.warn('SW registration failed',e));}
+if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin),{updateViaCache:'none'}).then(reg=>reg.update()).catch(e=>console.warn('SW registration failed',e));}
 function showModal(title,body){$('#app-modal-title').textContent=title;$('#app-modal-body').textContent=body;$('#app-modal').showModal();}
 function confirmModal(title,body){return new Promise(resolve=>{const dialog=$('#app-confirm');$('#confirm-title').textContent=title;$('#confirm-body').textContent=body;dialog.returnValue='cancel';dialog.showModal();dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});});}
 $('#app-modal-close').addEventListener('click',()=>$('#app-modal').close());
