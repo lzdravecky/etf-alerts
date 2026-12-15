@@ -8,6 +8,48 @@ const cors = {
 const reply = (data: unknown, status=200) =>
   new Response(JSON.stringify(data), {status, headers:{...cors,"Content-Type":"application/json"}});
 
+function eodExchange(exchange: string) {
+  const value = exchange.toUpperCase();
+  if (value === "XETR" || value === "XETRA") return "XETRA";
+  return value;
+}
+
+async function loadEodHistory(symbol: string, exchange: string, token: string) {
+  const reserved = await fetch("https://ghfahidtliqrycizzdlm.supabase.co/rest/v1/rpc/reserve_eodhd_call", {
+    method: "POST",
+    headers: {
+      "apikey": Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!}`,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+  });
+  if (!reserved.ok || await reserved.json() !== true) throw new Error("Denný limit EODHD je vyčerpaný. Skús pridanie zajtra.");
+  const end = new Date();
+  const start = new Date(end.getTime() - 365 * 86400000);
+  const date = (d: Date) => d.toISOString().slice(0, 10);
+  const url = new URL(`https://eodhd.com/api/eod/${symbol}.${exchange}`);
+  url.searchParams.set("api_token", token);
+  url.searchParams.set("fmt", "json");
+  url.searchParams.set("period", "d");
+  url.searchParams.set("from", date(start));
+  url.searchParams.set("to", date(end));
+  const response = await fetch(url);
+  const data = await response.json();
+  if (!response.ok || !Array.isArray(data) || data.length === 0) {
+    throw new Error(data?.message ?? "EODHD nevrátil historické dáta pre tento ticker a burzu.");
+  }
+  const rows = data.filter((row: { high?: number|string; close?: number|string }) =>
+    Number.isFinite(Number(row.high)) && Number(row.high) > 0 &&
+    Number.isFinite(Number(row.close)) && Number(row.close) > 0
+  );
+  if (!rows.length) throw new Error("Historické dáta neobsahujú platné ceny.");
+  const ath = Math.max(...rows.map((row: {high:number|string}) => Number(row.high)));
+  rows.sort((a: {date:string}, b: {date:string}) => a.date.localeCompare(b.date));
+  const latest = rows[rows.length - 1];
+  return { ath, close: Number(latest.close), date: latest.date };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", {headers:cors});
   if (!["GET","POST","DELETE"].includes(req.method)) return reply({error:"Method not allowed"},405);
@@ -25,7 +67,11 @@ Deno.serve(async (req: Request) => {
         ? await db.from("etf_alert_levels").select("*").in("monitor_id",ids).order("threshold_pct")
         : {data:[],error:null};
       if(levelError) throw levelError;
-      return reply({monitors:monitors??[],levels:levels??[]});
+      const {data:reference, error:referenceError}=await db.from("etf_market_reference").select("*").eq("id",1).maybeSingle();
+      if(referenceError) throw referenceError;
+      const drawdownPct=reference?.current_price && reference?.ath_price
+        ? (1-Number(reference.current_price)/Number(reference.ath_price))*100 : null;
+      return reply({monitors:monitors??[],levels:levels??[],reference:reference?{...reference,drawdown_pct:drawdownPct}:null});
     }
     const body=await req.json();
     const id=typeof body.id==="string"?body.id:null;
@@ -49,34 +95,29 @@ Deno.serve(async (req: Request) => {
       .map(Number).filter((n)=>Number.isFinite(n)&&n>=1&&n<=90))].sort((a,b)=>a-b);
     if(!/^[A-Z0-9._-]{1,24}$/.test(symbol)||!/^[A-Z0-9._ -]{1,32}$/.test(exchange)||!/^[A-Z]{3}$/.test(currency)||!thresholds.length)
       return reply({error:"Skontroluj ticker, burzu, menu a aspoň jednu hranicu."},400);
-    const apiKey=Deno.env.get("TWELVE_DATA_API_KEY");
-    if(!apiKey) return reply({error:"Chýba dátový API kľúč."},503);
-    const quoteUrl=new URL("https://api.twelvedata.com/quote");
-    quoteUrl.searchParams.set("symbol",symbol);
-    quoteUrl.searchParams.set("mic_code",exchange);
-    quoteUrl.searchParams.set("apikey",apiKey);
-    const quoteResponse=await fetch(quoteUrl);
-    const quote=await quoteResponse.json();
-    if(!quoteResponse.ok||quote.status==="error"||quote.code||!Number(quote.price??quote.close))
-      return reply({error:quote.message??"Fond sa nepodarilo nájsť u dátového poskytovateľa. Skontroluj ticker a burzu."},422);
     const {data:existing,error:findError}=await db.from("etf_monitors").select("id")
       .eq("etf_symbol",symbol).eq("etf_exchange",exchange).eq("owner_id",ownerId).maybeSingle();
     if(findError) throw findError;
     if(existing) return reply({error:"Tento fond už v zozname máš."},409);
+    const eodToken=Deno.env.get("EODHD_API_TOKEN");
+    if(!eodToken) return reply({error:"V Supabase ešte nie je nastavený EODHD_API_TOKEN."},503);
+    const eodEx=eodExchange(exchange);
+    const history=await loadEodHistory(symbol,eodEx,eodToken);
     const {data:monitor,error}=await db.from("etf_monitors").insert({
       owner_id:ownerId,etf_symbol:symbol,etf_exchange:exchange,etf_currency:currency,
-      reference_symbol:symbol,reference_exchange:exchange,reference_currency:currency,
-      current_price:Number(quote.price??quote.close),data_status:"pending",
-      market_open:quote.is_market_open===true,
+      reference_symbol:"SPY",reference_exchange:"XNYS",reference_currency:"USD",
+      current_price:history.close,ath_price:history.ath,data_status:"ok",
+      last_checked_at:new Date().toISOString(),last_eod_checked_at:new Date().toISOString(),eod_history_loaded_at:new Date().toISOString(),
+      market_open:false,
     }).select("*").single();
     if(error) throw error;
-    const rows=thresholds.map((threshold_pct)=>({monitor_id:monitor.id,threshold_pct,triggered:false}));
+    const rows=thresholds.map((threshold_pct)=>({monitor_id:monitor.id,threshold_pct,triggered:false,target_price:history.ath*(1-threshold_pct/100)}));
     const {data:createdLevels,error:insertError}=await db.from("etf_alert_levels").insert(rows).select("*");
     if(insertError) {
       await db.from("etf_monitors").delete().eq("id",monitor.id);
       throw insertError;
     }
-    return reply({ok:true,monitor,levels:createdLevels},201);
+    return reply({ok:true,monitor,levels:createdLevels,history:{date:history.date,ath:history.ath,close:history.close}},201);
   } catch(error) {
     console.error("manage-monitors failed",error);
     return reply({error:error instanceof Error?error.message:"Nepodarilo sa uložiť nastavenie."},500);
