@@ -32,7 +32,8 @@
 </form>
 </section>
 <section class="panel funds-panel">
-<div class="section-heading"><div><p class="eyebrow">KROK 2 · TVOJE PORTFÓLIO</p><h2>Sledované fondy</h2></div><span class="tag" id="fund-count">0 fondov</span></div>
+<div class="section-heading"><div><p class="eyebrow">KROK 2 · TVOJE PORTFÓLIO</p><h2>Sledované fondy</h2></div><div class="heading-actions"><details class="reference-info"><summary aria-label="Ako funguje sledovanie" title="Ako funguje sledovanie">i</summary><div><strong>Referenčné sledovanie cez SPY</strong><p>Poklesové percentá sa vyhodnocujú podľa ETF SPY (S&amp;P 500). Jeho cena a historické maximum sa kontrolujú každých 10 minút cez Twelve Data. Pri dosiahnutí zvolenej hranice príde upozornenie.</p><p>Skutočná cena vybraného ETF sa načítava samostatne cez EODHD, približne každé 2 hodiny počas obchodovania XETRA. Ide o oneskorené dáta.</p></div></details><span class="tag" id="fund-count">0 fondov</span></div></div>
+<div class="reference-status" id="reference-status">Referenčný SPY: čaká na prvú kontrolu.</div>
 <div id="fund-list" class="fund-list"><div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div></div>
 </section>
 <section class="panel notifications-panel">
@@ -41,6 +42,6 @@
 <button class="primary" id="enable-notifications" type="button">Zapnúť push upozornenia</button>
 <p class="form-message" id="push-message" role="status">Upozornenia zatiaľ nie sú aktivované.</p>
 </section>
-<footer class="footnote">Ceny a historické maximá poskytuje Twelve Data. Dostupnosť konkrétneho ETF závisí od dátového poskytovateľa a jeho pokrytia búrz. Upozornenia sa vyhodnocujú počas pravidelných kontrol trhu.</footer>
+<footer class="footnote">Cenu a ročné historické maximum vybraného ETF poskytuje EODHD. Referenčný SPY a poklesové percentá kontroluje Twelve Data každých 10 minút. EODHD Free poskytuje najviac 20 API volaní denne a jeden rok historických dát.</footer>
 </main></div><script type="module" src="./src/main.js"></script>
 </body></html>
