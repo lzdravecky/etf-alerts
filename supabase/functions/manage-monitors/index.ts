@@ -145,6 +145,42 @@ Deno.serve(async (req: Request) => {
       symbol:reference.symbol,exchange:reference.exchange,currency:reference.currency,data_status:"pending",
     },{onConflict:"symbol"});
     if(referenceSeedError) throw referenceSeedError;
+
+    // First-time reference snapshot: use the last available quote even when the US market is closed.
+    const twelveKey=Deno.env.get("TWELVE_DATA_API_KEY");
+    const {data:referenceRow,error:referenceReadError}=await db.from("etf_market_reference")
+      .select("*").eq("symbol",reference.symbol).single();
+    if(referenceReadError) throw referenceReadError;
+    if((!Number(referenceRow.current_price)||!Number(referenceRow.ath_price))&&twelveKey) {
+      const quoteUrl=new URL("https://api.twelvedata.com/quote");
+      quoteUrl.searchParams.set("symbol",reference.symbol);
+      quoteUrl.searchParams.set("mic_code",reference.exchange);
+      quoteUrl.searchParams.set("apikey",twelveKey);
+      const quoteResponse=await fetch(quoteUrl);
+      const quote=await quoteResponse.json();
+      const quotePrice=Number(quote.price??quote.close);
+      if(quoteResponse.ok&&quote.status!=="error"&&!quote.code&&Number.isFinite(quotePrice)&&quotePrice>0) {
+        const historyUrl=new URL("https://api.twelvedata.com/time_series");
+        historyUrl.searchParams.set("symbol",reference.symbol);
+        historyUrl.searchParams.set("mic_code",reference.exchange);
+        historyUrl.searchParams.set("interval","1day");
+        historyUrl.searchParams.set("outputsize","5000");
+        historyUrl.searchParams.set("order","ASC");
+        historyUrl.searchParams.set("apikey",twelveKey);
+        const historyResponse=await fetch(historyUrl);
+        const historyData=await historyResponse.json();
+        const highs=Array.isArray(historyData.values)
+          ? historyData.values.map((row:any)=>Number(row.high)).filter((v:number)=>Number.isFinite(v)&&v>0)
+          : [];
+        const referenceAth=Math.max(Number(referenceRow.ath_price)||0,...highs,quotePrice);
+        const {error:referenceUpdateError}=await db.from("etf_market_reference").update({
+          current_price:quotePrice,ath_price:referenceAth,last_checked_at:now,
+          data_status:"ok",last_error:null,updated_at:now,
+        }).eq("symbol",reference.symbol);
+        if(referenceUpdateError) throw referenceUpdateError;
+      }
+    }
+
     const {data:monitor,error}=await db.from("etf_monitors").insert({
       owner_id:ownerId,etf_symbol:symbol,etf_exchange:exchange,etf_currency:currency,
       reference_symbol:reference.symbol,reference_exchange:reference.exchange,reference_currency:reference.currency,
