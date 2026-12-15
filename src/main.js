@@ -142,3 +142,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
 }
 
 loadStatus();
+syncExistingSubscription();
