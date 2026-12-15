@@ -46,7 +46,8 @@ function render(data){
   const price=m.current_price==null?'Čaká na EODHD dáta':`${Number(m.current_price).toFixed(2)} ${m.etf_currency}`;
   const ath=m.ath_price==null?'—':`${Number(m.ath_price).toFixed(2)} ${m.etf_currency}`;
   const checked=m.last_eod_checked_at?new Date(m.last_eod_checked_at).toLocaleString('sk-SK',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zatiaľ nenačítané';
-  const chips=ls.map(l=>`<span class="level-chip ${l.triggered?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
+  const fundDrawdown=Number(m.current_price)>0&&Number(m.ath_price)>0?(1-Number(m.current_price)/Number(m.ath_price))*100:null;
+  const chips=ls.map(l=>`<span class="level-chip ${fundDrawdown!==null&&fundDrawdown>=Number(l.threshold_pct)?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
   return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
@@ -79,7 +80,7 @@ form.addEventListener('submit',async e=>{
   const dd=fund?.drawdown_pct;
   if(fund&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
     const active=thresholds.filter(threshold=>Number(dd)>=threshold).map(threshold=>'−'+threshold+' %');
-    const status=active.length?'Dosiahnuté hranice pri aktuálnej cene fondu: '+active.join(', ')+'. Neboli odoslané žiadne push upozornenia.':'Aktuálne nie je dosiahnutá žiadna z vybraných hraníc.';
+    const status=active.length?'Dosiahnuté hranice pri aktuálnej cene fondu: '+active.join(', ')+'. Hranica '+active.join(', ')+' bola automaticky aktivovaná, ale nebolo odoslané žiadne push upozornenie.':'Aktuálne nie je dosiahnutá žiadna z vybraných hraníc.';
     showModal(Number(dd)>0?'Fond je aktuálne v poklese':'Fond bol pridaný',fund.close+' '+(added.monitor?.etf_currency||'')+' · '+Number(dd).toFixed(2)+' % pod ATH ('+fund.ath+').\\n'+status);
   }else{
     showModal('Fond bol pridaný','Fond bol pridaný, ale jeho aktuálny stav sa nepodarilo načítať.');
