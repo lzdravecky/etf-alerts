@@ -124,7 +124,6 @@ Deno.serve(async (req: Request) => {
     if(findError) throw findError;
     if(existing) return reply({error:"Tento fond už v zozname máš."},409);
     const eodToken=Deno.env.get("EODHD_API_TOKEN");
-    if(!eodToken) return reply({error:"V Supabase ešte nie je nastavený EODHD_API_TOKEN."},503);
     const eodEx=eodExchange(exchange);
     const now=new Date().toISOString();
     let history:any=null;
@@ -133,6 +132,7 @@ Deno.serve(async (req: Request) => {
     if(storedAth) {
       history={close:Number(storedAth.current_price),ath:Number(storedAth.ath_price),date:storedAth.updated_at.slice(0,10)};
     } else {
+      if(!eodToken) return reply({error:"V Supabase ešte nie je nastavený EODHD_API_TOKEN."},503);
       history=await loadEodHistory(symbol,eodEx,eodToken);
       const {error:athInsertError}=await db.from("etf_fund_ath").upsert({
         symbol,exchange,currency,current_price:history.close,ath_price:history.ath,updated_at:now,
