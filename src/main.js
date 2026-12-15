@@ -131,7 +131,7 @@ async function disablePush(){
 pushButton.addEventListener('click',()=>pushButton.dataset.enabled==='true'?disablePush():enablePush());
 async function checkPush(){
  if(!('Notification'in window)||Notification.permission!=='granted')return;
- try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify(sub.toJSON())});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
+ try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify({...sub.toJSON(),owner_id:OWNER_ID})});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
  catch(e){console.warn('Push registration sync failed',e);}
 }
 if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin),{updateViaCache:'none'}).then(reg=>reg.update()).catch(e=>console.warn('SW registration failed',e));}
