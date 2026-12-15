@@ -80,7 +80,7 @@ form.addEventListener('submit',async e=>{
   const dd=fund?.drawdown_pct;
   if(fund&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
     const active=thresholds.filter(threshold=>Number(dd)>=threshold).map(threshold=>'−'+threshold+' %');
-    const status=active.length?'Dosiahnuté hranice pri aktuálnej cene fondu: '+active.join(', ')+'. Hranica '+active.join(', ')+' bola automaticky aktivovaná, ale nebolo odoslané žiadne push upozornenie.':'Aktuálne nie je dosiahnutá žiadna z vybraných hraníc.';
+    const status=active.length?'Hranica '+active.join(', ')+' bola automaticky aktivovaná.':'Žiadna z vybraných hraníc zatiaľ nebola dosiahnutá.';
     showModal(Number(dd)>0?'Fond je aktuálne v poklese':'Fond bol pridaný',fund.close+' '+(added.monitor?.etf_currency||'')+' · '+Number(dd).toFixed(2)+' % pod ATH ('+fund.ath+').\n'+status);
   }else{
     showModal('Fond bol pridaný','Fond bol pridaný, ale jeho aktuálny stav sa nepodarilo načítať.');
@@ -116,7 +116,7 @@ $('#edit-levels-save').addEventListener('click',async()=>{
 function withTimeout(promise,ms,label){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error(label)),ms))]);}
 function b64ToBytes(value){const pad='='.repeat((4-value.length%4)%4),raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)));}
 const pushButton=$('#enable-notifications');
-function updatePushState(enabled,text){$('#push-state').textContent=enabled?'Zapnuté':'Vypnuté';message($('#push-message'),text,enabled?'success':'');pushButton.textContent=enabled?'Vypnúť push upozornenia':'Zapnúť push upozornenia';pushButton.dataset.enabled=String(enabled);}
+function updatePushState(enabled){pushButton.textContent=enabled?'Vypnúť':'Zapnúť';pushButton.dataset.enabled=String(enabled);}
 
 async function enablePush(){
  if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){message($('#push-message'),'Tento prehliadač nepodporuje push upozornenia.','error');return;}
@@ -133,7 +133,7 @@ async function enablePush(){
    subscription=await withTimeout(registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(key.publicKey)}),15000,'Registrácia push upozornení vypršala.');
   }
   await withTimeout(api(PUSH,{method:'POST',body:JSON.stringify({...subscription.toJSON(),owner_id:OWNER_ID})}),10000,'Uloženie zariadenia trvá príliš dlho.');
-  updatePushState(true,'Upozornenia sú zapnuté.');
+  updatePushState(true);
  }catch(err){message($('#push-message'),err.message||'Aktivácia upozornení zlyhala.','error');}
  finally{pushButton.disabled=false;}
 }
@@ -143,14 +143,14 @@ async function disablePush(){
   const registration=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));
   const subscription=await registration?.pushManager.getSubscription();
   if(subscription){await api(PUSH,{method:'DELETE',body:JSON.stringify({endpoint:subscription.endpoint,owner_id:OWNER_ID})});await subscription.unsubscribe();}
-  updatePushState(false,'Upozornenia sú vypnuté.');
+  updatePushState(false);
  }catch(err){message($('#push-message'),err.message||'Vypnutie upozornení zlyhalo.','error');}
  finally{pushButton.disabled=false;}
 }
 pushButton.addEventListener('click',()=>pushButton.dataset.enabled==='true'?disablePush():enablePush());
 async function checkPush(){
  if(!('Notification'in window)||Notification.permission!=='granted')return;
- try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify({...sub.toJSON(),owner_id:OWNER_ID})});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
+ try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify({...sub.toJSON(),owner_id:OWNER_ID})});updatePushState(true);}}
  catch(e){console.warn('Push registration sync failed',e);}
 }
 if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin),{updateViaCache:'none'}).then(reg=>reg.update()).catch(e=>console.warn('SW registration failed',e));}
