@@ -16,7 +16,7 @@
 <form id="add-fund-form">
 <div class="field-grid">
 <label class="field ticker-field"><span>Vyhľadaj ETF podľa tickeru alebo názvu</span><div class="search-row"><input id="symbol" name="symbol" placeholder="napr. SXR8 alebo Nasdaq 100" maxlength="40" autocomplete="off" required/><button class="search-button" id="search-funds" type="button">Hľadať</button></div></label>
-<label class="field"><span>Burza</span><input id="exchange" name="exchange" placeholder="Vyber fond nižšie" maxlength="32" readonly required/></label>
+<input id="exchange" name="exchange" type="hidden"/>
 <label class="field currency-field"><span>Mena</span><select id="currency" name="currency"><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="CHF">CHF</option></select></label>
 </div>
 <div id="search-results" class="search-results" hidden></div>
@@ -32,9 +32,9 @@
 </form>
 </section>
 <section class="panel funds-panel">
-<div class="section-heading"><div><p class="eyebrow">KROK 2 · TVOJE PORTFÓLIO</p><h2>Sledované fondy</h2></div><div class="heading-actions"><details class="reference-info"><summary aria-label="Ako funguje sledovanie" title="Ako funguje sledovanie">i</summary><div><strong>Referenčné sledovanie cez SPY</strong><p>Poklesové percentá sa vyhodnocujú podľa ETF SPY (S&amp;P 500). Jeho cena a historické maximum sa kontrolujú každých 10 minút cez Twelve Data. Pri dosiahnutí zvolenej hranice príde upozornenie.</p><p>Skutočná cena vybraného ETF sa načítava samostatne cez EODHD, približne každé 2 hodiny počas obchodovania XETRA. Ide o oneskorené dáta.</p></div></details><span class="tag" id="fund-count">0 fondov</span></div></div>
-<div class="reference-status" id="reference-status">Referenčný SPY: čaká na prvú kontrolu.</div>
+<div class="section-heading"><div><p class="eyebrow">KROK 2 · TVOJE PORTFÓLIO</p><h2>Sledované fondy</h2></div><div class="heading-actions"><span class="tag" id="fund-count">0 fondov</span></div></div>
 <div id="fund-list" class="fund-list"><div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div></div>
+<div class="reference-wrap"><div class="reference-status" id="reference-status"></div><details class="reference-info"><summary aria-label="Ako funguje sledovanie" title="Ako funguje sledovanie">i</summary><div><strong>Referenčné sledovanie</strong><p>Poklesové percentá sa vyhodnocujú podľa referenčného ETF priradeného ku konkrétnemu fondu. Cena a maximum referencie sa kontrolujú každých 10 minút cez Twelve Data.</p><p>Skutočná cena vybraného ETF sa načítava samostatne cez EODHD, približne každé 2 hodiny počas obchodovania XETRA. Ide o oneskorené dáta.</p></div></details></div>
 </section>
 <section class="panel notifications-panel">
 <div class="section-heading"><div><p class="eyebrow">KROK 3 · UPOZORNENIA</p><h2>Push notifikácie</h2></div><span class="tag" id="push-state">Vypnuté</span></div>
@@ -42,6 +42,6 @@
 <button class="primary" id="enable-notifications" type="button">Zapnúť push upozornenia</button>
 <p class="form-message" id="push-message" role="status">Upozornenia zatiaľ nie sú aktivované.</p>
 </section>
-<footer class="footnote">Cenu a ročné historické maximum vybraného ETF poskytuje EODHD. Referenčný SPY a poklesové percentá kontroluje Twelve Data každých 10 minút. EODHD Free poskytuje najviac 20 API volaní denne a jeden rok historických dát.</footer>
+<footer class="footnote">Cenu a historické maximum vybraného ETF poskytuje EODHD. Referenčný SPY a poklesové percentá kontroluje Twelve Data každých 10 minút. EODHD Free poskytuje najviac 20 API volaní denne a jeden rok historických dát.</footer>
 </main></div><script type="module" src="./src/main.js"></script>
 </body></html>
