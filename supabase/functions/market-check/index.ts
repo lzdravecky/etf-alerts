@@ -84,7 +84,7 @@ async function updateEodQuote(db:ReturnType<typeof createClient>, monitor:any, t
   const {error}=await db.from("etf_monitors").update({
     current_price:price,ath_price:ath,last_eod_checked_at:now,
     last_checked_at:now,data_status:"ok",last_error:null,eod_last_error:null,
-    market_open:true,updated_at:now,
+    market_open:true,updated_at:now,...(newAth?{new_ath_at:now}:{ }),
   }).eq("etf_symbol",monitor.etf_symbol).eq("etf_exchange",monitor.etf_exchange);
   if(error) throw error;
   const {error:historyError}=await db.from("etf_price_history").insert({
@@ -213,12 +213,24 @@ Deno.serve(async(req:Request)=>{
       for(const level of levels??[]) {
         const threshold=Number(level.threshold_pct);
         const crossed=reference.marketOpen && reference.drawdown>=threshold;
-        const triggered=reference.newAth?crossed:Boolean(level.triggered)||crossed;
-        const fresh=!Boolean(level.triggered)&&triggered;
+        const isOneShot=threshold===5;
+        let triggered=Boolean(level.triggered);
+        let fresh=false;
+        if(reference.newAth) {
+          triggered=crossed;
+          fresh=false;
+        } else if(!Boolean(level.initialized)) {
+          triggered=crossed;
+        } else if(triggered) {
+          if(!isOneShot && reference.drawdown < threshold-2.5) triggered=false;
+        } else if(crossed) {
+          triggered=true;
+          fresh=true;
+        }
         const target=Number(currentMonitor.ath_price)>0?Number(currentMonitor.ath_price)*(1-threshold/100):null;
         const {error:levelError}=await db.from("etf_alert_levels").update({
-          target_price:target,triggered,
-          triggered_at:triggered?(reference.newAth||!level.triggered?now:undefined):null,
+          target_price:target,triggered,initialized:true,
+          triggered_at:triggered?(fresh||reference.newAth?now:undefined):null,
         }).eq("id",level.id);
         if(levelError) throw levelError;
         if(fresh)newly.push(threshold);
