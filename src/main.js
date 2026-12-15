@@ -15,7 +15,7 @@ $('#symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault
 $('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;$('#selected-fund').textContent=`Vybrané: ${item.name} · ${item.exchange}.`;message($('#form-message'),'','');});
 $('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';if(!$('#symbol').value.trim()){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];}});
 const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
-function message(el,text,kind=''){el.textContent=text;el.dataset.kind=kind;}
+function message(el,text,kind=''){if(!el)return;el.textContent=text;el.dataset.kind=kind;}
 async function api(url,options={}){
  const target=new URL(url,location.href);
  if(target.origin===new URL(SUPABASE_URL).origin&&target.pathname.endsWith('/manage-monitors'))target.searchParams.set('owner_id',OWNER_ID);
