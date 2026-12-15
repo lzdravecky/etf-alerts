@@ -72,9 +72,20 @@ form.addEventListener('submit',async e=>{
  if(!thresholds.length){message($('#form-message'),'Vyber aspoň jednu percentuálnu hranicu.','error');return;}
  addButton.disabled=true;addButton.textContent='Pridávam fond…';message($('#form-message'),'Pridávam fond do sledovania…');
  try{
-  await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
-  form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');showModal('Fond bol pridaný','Fond bol úspešne pridaný do tvojho zoznamu sledovaných ETF.');
+  const added=await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
+  form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');
   await loadFunds();
+  const ref=added.reference;
+  const dd=ref?.drawdown_pct;
+  if(Number.isFinite(Number(dd))&&Number(dd)>0){
+    const active=(added.levels||[]).filter(level=>level.triggered).map(level=>'−'+Number(level.threshold_pct)+' %');
+    const status=active.length?'Aktivované hranice: '+active.join(', ')+'. Neboli odoslané žiadne push upozornenia.':'Zatiaľ nie je prekročená žiadna z vybraných hraníc.';
+    showModal('Fond je aktuálne v poklese',ref.symbol+' je '+Number(dd).toFixed(2)+' % pod svojím ATH.\n'+status);
+  }else if(Number.isFinite(Number(dd))){
+    showModal('Fond bol pridaný','Referenčný '+ref.symbol+' je aktuálne blízko svojho ATH (pokles '+Math.max(0,Number(dd)).toFixed(2)+' %). Sledovanie je aktívne.');
+  }else{
+    showModal('Fond bol pridaný','Fond bol pridaný. Aktuálny stav referenčného ETF zatiaľ nie je dostupný; zobrazí sa po najbližšej kontrole.');
+  }
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
