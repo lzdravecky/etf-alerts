@@ -32,6 +32,7 @@ function render(data){
  const monitors=data.monitors||[],levels=data.levels||[],reference=data.reference;
  $('#fund-count').textContent=`${monitors.length} ${monitors.length===1?'fond':monitors.length<5?'fondy':'fondov'}`;
  const refEl=$('#reference-status');
+ refEl.parentElement.hidden=!monitors.length;
  const usedReferences=[...new Set(monitors.map(m=>m.reference_symbol||'SPY'))];
  const references=(data.references||[reference].filter(Boolean)).filter(r=>usedReferences.includes(r.symbol));
  refEl.innerHTML=monitors.length?references.map(r=>{
