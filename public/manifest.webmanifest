@@ -8,7 +8,7 @@
   "theme_color": "#101713",
   "icons": [
     {
-      "src": "/etf-alerts/icon.svg",
+      "src": "/etf-alerts/icon.svg?v=3",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
