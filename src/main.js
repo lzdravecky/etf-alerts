@@ -77,11 +77,11 @@ form.addEventListener('submit',async e=>{
   await loadFunds();
   const ref=added.reference;
   const dd=ref?.drawdown_pct;
-  if(Number.isFinite(Number(dd))&&Number(dd)>0){
+  if(ref&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))&&Number(dd)>0){
     const active=(added.levels||[]).filter(level=>level.triggered).map(level=>'−'+Number(level.threshold_pct)+' %');
     const status=active.length?'Aktivované hranice: '+active.join(', ')+'. Neboli odoslané žiadne push upozornenia.':'Zatiaľ nie je prekročená žiadna z vybraných hraníc.';
     showModal('Fond je aktuálne v poklese',ref.symbol+' je '+Number(dd).toFixed(2)+' % pod svojím ATH.\n'+status);
-  }else if(Number.isFinite(Number(dd))){
+  }else if(ref&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
     showModal('Fond bol pridaný','Referenčný '+ref.symbol+' je aktuálne blízko svojho ATH (pokles '+Math.max(0,Number(dd)).toFixed(2)+' %). Sledovanie je aktívne.');
   }else{
     showModal('Fond bol pridaný','Fond bol pridaný. Aktuálny stav referenčného ETF zatiaľ nie je dostupný; zobrazí sa po najbližšej kontrole.');
