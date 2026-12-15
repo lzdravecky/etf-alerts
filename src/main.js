@@ -35,6 +35,7 @@ function render(data){
  refEl.parentElement.hidden=!monitors.length;
  const usedReferences=[...new Set(monitors.map(m=>m.reference_symbol||'SPY'))];
  const references=(data.references||[reference].filter(Boolean)).filter(r=>usedReferences.includes(r.symbol));
+ const referenceBySymbol=new Map(references.map(r=>[r.symbol,r]));
  refEl.innerHTML=monitors.length?references.map(r=>{
   const checked=r.last_checked_at?new Date(r.last_checked_at).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit'}):'—';
   const dd=Number(r.drawdown_pct||0);
@@ -47,9 +48,13 @@ function render(data){
   const ath=m.ath_price==null?'—':`${Number(m.ath_price).toFixed(2)} ${m.etf_currency}`;
   const checked=m.last_eod_checked_at?new Date(m.last_eod_checked_at).toLocaleString('sk-SK',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zatiaľ nenačítané';
   const fundDrawdown=Number(m.current_price)>0&&Number(m.ath_price)>0?(1-Number(m.current_price)/Number(m.ath_price))*100:null;
-  const chips=ls.map(l=>`<span class="level-chip ${fundDrawdown!==null&&fundDrawdown>=Number(l.threshold_pct)?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
+  const referenceState=referenceBySymbol.get(m.reference_symbol||'SPY');
+  const referenceDrawdown=referenceState?.drawdown_pct==null?null:Number(referenceState.drawdown_pct);
+  const chips=ls.map(l=>`<span class="level-chip ${Boolean(l.triggered)?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
+  const fundDrop=fundDrawdown===null?'Pokles od ATH: —':`Pokles od ATH: −${fundDrawdown.toFixed(2)} %`;
+  const referenceDrop=referenceDrawdown===null?`Hranice podľa ${escapeHtml(m.reference_symbol||'SPY')}: čaká sa na dáta`:`Hranice podľa ${escapeHtml(m.reference_symbol||'SPY')}: −${referenceDrawdown.toFixed(2)} %`;
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
-  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div><div class="fund-drawdown">${fundDrop}</div>${error}<div class="fund-bottom"><div class="fund-reference-state">${referenceDrop}</div><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
   const seenAth=JSON.parse(localStorage.getItem('etf-alert-seen-ath')||'{}');
   const unseenAth=monitors.filter(m=>m.new_ath_at&&seenAth[m.id]!==m.new_ath_at);
@@ -77,14 +82,14 @@ form.addEventListener('submit',async e=>{
   form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');
   await loadFunds();
   const fund=added.history;
-  const dd=fund?.drawdown_pct;
-  if(fund&&dd!==null&&dd!==undefined&&Number.isFinite(Number(dd))){
-    const active=thresholds.filter(threshold=>Number(dd)>=threshold).map(threshold=>'−'+threshold+' %');
-    const status=active.length?'Hranica '+active.join(', ')+' bola automaticky aktivovaná.':'Žiadna z vybraných hraníc zatiaľ nebola dosiahnutá.';
-    showModal(Number(dd)>0?'Fond je aktuálne v poklese':'Fond bol pridaný',fund.close+' '+(added.monitor?.etf_currency||'')+' · '+Number(dd).toFixed(2)+' % pod ATH ('+fund.ath+').\n'+status);
-  }else{
-    showModal('Fond bol pridaný','Fond bol pridaný, ale jeho aktuálny stav sa nepodarilo načítať.');
-  }
+  const fundDrawdown=fund&&Number(fund.close)>0&&Number(fund.ath)>0?(1-Number(fund.close)/Number(fund.ath))*100:null;
+  const reference=added.reference;
+  const referenceDrawdown=reference?.drawdown_pct==null?null:Number(reference.drawdown_pct);
+  const active=referenceDrawdown===null?[]:thresholds.filter(threshold=>referenceDrawdown>=threshold).map(threshold=>'−'+threshold+' %');
+  const fundLine=fundDrawdown===null?'Pokles fondu od ATH: nepodarilo sa načítať':'Pokles fondu od ATH: −'+fundDrawdown.toFixed(2)+' % ('+Number(fund.close).toFixed(2)+' '+(added.monitor?.etf_currency||'')+' / ATH '+Number(fund.ath).toFixed(2)+')';
+  const referenceLine=referenceDrawdown===null?'Referenčný index '+(reference?.symbol||added.monitor?.reference_symbol||'SPY')+': čaká sa na dáta':'Referenčný index '+reference.symbol+': −'+referenceDrawdown.toFixed(2)+' %';
+  const status=referenceDrawdown===null?'Stav hraníc sa zatiaľ nepodarilo načítať.':active.length?'Dosiahnuté hranice podľa '+reference.symbol+': '+active.join(', ')+'. Pri pridaní fondu sa push spätne neposiela.':'Zatiaľ nebola dosiahnutá žiadna z vybraných hraníc podľa '+reference.symbol+'.';
+  showModal('Fond bol pridaný',fundLine+'\n'+referenceLine+'\n'+status);
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
