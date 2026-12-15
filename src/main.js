@@ -9,11 +9,11 @@ const OWNER_KEY='etf-alert-device-id';
 const OWNER_ID=localStorage.getItem(OWNER_KEY)||(()=>{const id=crypto.randomUUID();localStorage.setItem(OWNER_KEY,id);return id;})();
 let selectedInstrument=null;
 const searchButton=$('#search-funds');
-async function searchFunds(){const q=$('#symbol').value.trim();if(q.length<2){message($('#form-message'),'Zadaj aspoň 2 znaky tickeru alebo názvu.','error');return;}searchButton.disabled=true;searchButton.textContent='Hľadám…';$('#search-results').hidden=false;$('#search-results').innerHTML='<div class="search-hint">Hľadám v katalógu ETF…</div>';try{const data=await api(`${SEARCH}?q=${encodeURIComponent(q)}`);const results=data.results||[];if(!results.length){$('#search-results').innerHTML='<div class="search-hint">Nenašiel som zhodu. Skús iný ticker.</div>';return;}$('#search-results').innerHTML=results.map((item,i)=>{return `<button class="search-result" type="button" data-result="${i}"><span><strong>${escapeHtml(item.symbol)} · ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.exchange)} · ${escapeHtml(item.currency)} · ${escapeHtml(item.country||'')}</small></span><em>Overí EODHD</em></button>`;}).join('');window.etfSearchResults=results;}catch(e){$('#search-results').innerHTML=`<div class="search-hint">${escapeHtml(e.message)}</div>`;}finally{searchButton.disabled=false;searchButton.textContent='Hľadať';}}
+async function searchFunds(){const q=$('#symbol').value.trim();if(q.length<2){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];message($('#form-message'),'Zadaj aspoň 2 znaky tickeru alebo názvu.','error');return;}window.etfSearchResults=[];searchButton.disabled=true;searchButton.textContent='Hľadám…';$('#search-results').hidden=false;$('#search-results').innerHTML='<div class="search-hint">Hľadám v katalógu ETF…</div>';try{const data=await api(`${SEARCH}?q=${encodeURIComponent(q)}`);const results=data.results||[];if(!results.length){$('#search-results').innerHTML='<div class="search-hint">Nenašiel som zhodu. Skús iný ticker.</div>';return;}$('#search-results').innerHTML=results.map((item,i)=>{return `<button class="search-result" type="button" data-result="${i}"><span><strong>${escapeHtml(item.symbol)} · ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.exchange)} · ${escapeHtml(item.currency)} · ${escapeHtml(item.country||'')}</small></span><em>Overí EODHD</em></button>`;}).join('');window.etfSearchResults=results;}catch(e){$('#search-results').innerHTML=`<div class="search-hint">${escapeHtml(e.message)}</div>`;}finally{searchButton.disabled=false;searchButton.textContent='Hľadať';}}
 searchButton.addEventListener('click',searchFunds);
 $('#symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchFunds();}});
 $('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;message($('#form-message'),`Vybrané: ${item.name} · ${item.exchange}. Teraz nastav hranice poklesu.`,'success');});
-$('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';});
+$('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';if(!$('#symbol').value.trim()){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];}});
 const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
 function message(el,text,kind=''){el.textContent=text;el.dataset.kind=kind;}
 async function api(url,options={}){
@@ -32,11 +32,13 @@ function render(data){
  const monitors=data.monitors||[],levels=data.levels||[],reference=data.reference;
  $('#fund-count').textContent=`${monitors.length} ${monitors.length===1?'fond':monitors.length<5?'fondy':'fondov'}`;
  const refEl=$('#reference-status');
- if(reference?.current_price&&reference?.ath_price){
-  const checked=reference.last_checked_at?new Date(reference.last_checked_at).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit'}):'—';
-  const dd=Number(reference.drawdown_pct||0);
-  refEl.innerHTML=`<strong>SPY ${Number(reference.current_price).toFixed(2)} USD</strong><span>ATH ${Number(reference.ath_price).toFixed(2)} USD</span><span>Pokles −${dd.toFixed(2)} %</span><span>Kontrola ${checked}</span>`;
- }else refEl.textContent='Referenčný SPY: čaká na prvú kontrolu.';
+ const usedReferences=[...new Set(monitors.map(m=>m.reference_symbol||'SPY'))];
+ const references=(data.references||[reference].filter(Boolean)).filter(r=>usedReferences.includes(r.symbol));
+ refEl.innerHTML=monitors.length?references.map(r=>{
+  const checked=r.last_checked_at?new Date(r.last_checked_at).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit'}):'—';
+  const dd=Number(r.drawdown_pct||0);
+  return `<div class="reference-line"><strong>${escapeHtml(r.symbol)} ${Number(r.current_price||0).toFixed(2)} USD</strong><span>ATH ${Number(r.ath_price||0).toFixed(2)} USD</span><span>Pokles −${dd.toFixed(2)} %</span><small>Kontrola ${checked}</small></div>`;
+ }).join(''):'';
  if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
  fundList.innerHTML=monitors.map(m=>{
   const ls=levels.filter(l=>l.monitor_id===m.id);
@@ -45,7 +47,7 @@ function render(data){
   const checked=m.last_eod_checked_at?new Date(m.last_eod_checked_at).toLocaleString('sk-SK',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zatiaľ nenačítané';
   const chips=ls.map(l=>`<span class="level-chip ${l.triggered?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
-  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Ročné ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></article>`;
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena · EODHD (oneskorená)</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div>${error}<div class="fund-bottom"><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></article>`;
  }).join('');
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -84,7 +86,7 @@ async function enablePush(){
   const permission=Notification.permission==='granted'?'granted':await withTimeout(Notification.requestPermission(),15000,'Prehliadač neodpovedal na žiadosť o povolenie.');
   if(permission!=='granted')throw new Error(permission==='denied'?'Upozornenia sú zablokované v nastaveniach prehliadača.':'Povolenie upozornení nebolo udelené.');
   pushButton.textContent='Registrujem zariadenie…';
-  const registration=await withTimeout(navigator.serviceWorker.register(new URL('sw.js',import.meta.env.BASE_URL)),10000,'Registrácia Service Worker trvá príliš dlho.');
+  const registration=await withTimeout(navigator.serviceWorker.register(new URL(`${import.meta.env.BASE_URL}sw.js`,location.origin)),10000,'Registrácia Service Worker trvá príliš dlho.');
   await withTimeout(registration.update(),10000,'Service Worker sa nepodarilo aktualizovať.');
   let subscription=await withTimeout(registration.pushManager.getSubscription(),10000,'Prehliadač neodpovedá pri kontrole push registrácie.');
   if(!subscription){
@@ -99,7 +101,7 @@ async function enablePush(){
 pushButton.addEventListener('click',enablePush);
 async function checkPush(){
  if(!('Notification'in window)||Notification.permission!=='granted')return;
- try{const reg=await navigator.serviceWorker.getRegistration(new URL('.',import.meta.env.BASE_URL));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify(sub.toJSON())});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
+ try{const reg=await navigator.serviceWorker.getRegistration(new URL(import.meta.env.BASE_URL,location.origin));if(!reg)return;const sub=await reg.pushManager.getSubscription();if(sub){await api(PUSH,{method:'POST',body:JSON.stringify(sub.toJSON())});updatePushState(true,'Toto zariadenie je zaregistrované na prijímanie upozornení.');}}
  catch(e){console.warn('Push registration sync failed',e);}
 }
 if('serviceWorker'in navigator&&import.meta.env.PROD){navigator.serviceWorker.register(new URL('sw.js',import.meta.env.BASE_URL)).catch(e=>console.warn('SW registration failed',e));}
