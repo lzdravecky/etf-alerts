@@ -55,7 +55,10 @@ async function reserveEodCall(db:ReturnType<typeof createClient>) {
 
 async function updateEodQuote(db:ReturnType<typeof createClient>, monitor:any, token:string, now:string) {
   const allowed=await reserveEodCall(db);
-  if(!allowed) return {updated:false,reason:"Denný limit EODHD (18 volaní) je vyhradený."};
+  if(!allowed) {
+    await db.from("etf_monitors").update({last_eod_checked_at:now,eod_last_error:"Denný limit EODHD (18 volaní) je vyhradený.",updated_at:now}).eq("id",monitor.id);
+    return {updated:false,reason:"Denný limit EODHD (18 volaní) je vyhradený."};
+  }
   const exchange=monitor.etf_exchange==="XETR"||monitor.etf_exchange==="XETRA"?"XETRA":monitor.etf_exchange;
   const url=new URL(`https://eodhd.com/api/real-time/${monitor.etf_symbol}.${exchange}`);
   url.searchParams.set("api_token",token);
@@ -154,7 +157,7 @@ Deno.serve(async(req:Request)=>{
         if(due) {
           if(!eodKey) {
             result.eod_error="Chýba EODHD_API_TOKEN v Supabase Edge Function Secrets.";
-            await db.from("etf_monitors").update({eod_last_error:result.eod_error}).eq("id",monitor.id);
+            await db.from("etf_monitors").update({last_eod_checked_at:now,eod_last_error:result.eod_error,updated_at:now}).eq("id",monitor.id);
           } else {
             try {
               const update=await updateEodQuote(db,monitor,eodKey,now);
@@ -163,7 +166,7 @@ Deno.serve(async(req:Request)=>{
               if(update.updated) currentMonitor={...monitor,current_price:update.price,ath_price:update.ath,last_eod_checked_at:now};
             } catch(error) {
               result.eod_error=error instanceof Error?error.message:"EODHD quote failed";
-              await db.from("etf_monitors").update({eod_last_error:result.eod_error}).eq("id",monitor.id);
+              await db.from("etf_monitors").update({last_eod_checked_at:now,eod_last_error:result.eod_error,updated_at:now}).eq("id",monitor.id);
             }
           }
         }
