@@ -3,9 +3,9 @@ const json=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status,
 const PRIORITY=["XETRA","F","PA","AS","MI","SW","LSE","VI","BR","MC","IR","ST","CO","HE","OL","WAR","PR","BU","AT","BE","DU","HM","MU","SG","TO"];
 function queriesFor(q:string){
  const n=q.toLowerCase().replace(/[^a-z0-9]/g,"");
- if(["sp500","sandp500","snp500"].includes(n))return ["iShares Core S&P 500","Vanguard S&P 500","S&P 500"];
- if(n.includes("nasdaq")||n==="ndx")return ["Nasdaq 100","Invesco EQQQ NASDAQ-100 UCITS ETF"];
- if(n.includes("msciworld")||n==="world")return ["iShares Core MSCI World","MSCI World"];
+ if(["sp500","sandp500","snp500"].includes(n))return ["iShares Core S&P 500"];
+ if(n.includes("nasdaq")||n==="ndx")return ["Nasdaq 100"];
+ if(n.includes("msciworld")||n==="world")return ["iShares Core MSCI World"];
  return [q];
 }
 Deno.serve(async(req:Request)=>{
