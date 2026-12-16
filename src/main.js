@@ -92,7 +92,7 @@ form.addEventListener('submit',async e=>{
  if(!thresholds.length){message($('#form-message'),'Vyber aspoň jednu percentuálnu hranicu.','error');return;}
  addButton.disabled=true;addButton.textContent='Pridávam fond…';message($('#form-message'),'Pridávam fond do sledovania…');
  try{
-  const added=await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
+  const added=await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
   form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');
   $('.setup-panel').classList.remove('is-expanded');
   await loadFunds();
