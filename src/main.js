@@ -58,9 +58,12 @@ function render(data){
   const referenceDrawdown=referenceState?.drawdown_pct==null?null:Number(referenceState.drawdown_pct);
   const chips=ls.map(l=>`<span class="level-chip ${Boolean(l.triggered)?'triggered':''}">−${Number(l.threshold_pct)} %</span>`).join('');
   const fundDrop=fundDrawdown===null?'Pokles od ATH: —':`Pokles od ATH: −${fundDrawdown.toFixed(2)} %`;
-  const referenceDrop=referenceDrawdown===null?`Hranice podľa ${escapeHtml(m.reference_symbol||'SPY')}: čaká sa na dáta`:`Hranice podľa ${escapeHtml(m.reference_symbol||'SPY')}: −${referenceDrawdown.toFixed(2)} %`;
+  const referenceSymbol=m.reference_symbol||'SPY';
+  const referencePrice=Number(referenceState?.current_price)>0?`${Number(referenceState.current_price).toFixed(2)} ${referenceState.currency||'USD'}`:'Čaká sa na cenu';
+  const referenceAth=Number(referenceState?.ath_price)>0?`${Number(referenceState.ath_price).toFixed(2)} ${referenceState.currency||'USD'}`:'—';
+  const referenceDrop=referenceDrawdown===null?'Pokles od maxima: čaká sa na dáta':`Pokles od maxima: −${referenceDrawdown.toFixed(2)} %`;
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
-  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena ETF</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div><div class="fund-drawdown">${fundDrop}</div>${error}<div class="fund-bottom"><div class="fund-reference-state">${referenceDrop}</div><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena ETF</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div><div class="fund-drawdown">${fundDrop}</div>${error}<div class="fund-bottom"><div class="fund-reference-state"><strong>Referenčné ETF · ${escapeHtml(referenceSymbol)}</strong><span>Cena: ${referencePrice}</span><span>Historické ATH: ${referenceAth}</span><span>${referenceDrop}</span></div><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
   const seenAth=JSON.parse(localStorage.getItem('etf-alert-seen-ath')||'{}');
   const unseenAth=monitors.filter(m=>m.new_ath_at&&seenAth[m.id]!==m.new_ath_at);
@@ -96,7 +99,7 @@ form.addEventListener('submit',async e=>{
   const fundLine=fundDrawdown===null?'Cena '+(added.monitor?.etf_symbol||'ETF')+': nepodarilo sa načítať':'Cena '+(added.monitor?.etf_symbol||'ETF')+': '+Number(fund.close).toFixed(2)+' '+(added.monitor?.etf_currency||'')+' · pokles od ATH −'+fundDrawdown.toFixed(2)+' % (ATH '+Number(fund.ath).toFixed(2)+')';
   const benchmarkLine=reference?.current_price==null?'Referenčné ETF: nepodarilo sa načítať aktuálnu cenu':reference.symbol+': '+Number(reference.current_price).toFixed(2)+' '+(reference.currency||'USD')+' · pokles od ATH '+(referenceDrawdown===null?'—':'−'+referenceDrawdown.toFixed(2)+' %');
   const status=referenceDrawdown===null?'Referenčné dáta sa zatiaľ nepodarilo načítať.':active.length?'Dosiahnuté hranice podľa '+reference.symbol+': '+active.join(', ')+'. Pri pridaní fondu sa push spätne neposiela.':'Zatiaľ nebola dosiahnutá žiadna z vybraných hraníc podľa '+reference.symbol+'.';
-  showModal('Fond bol pridaný',fundLine+'\\n'+benchmarkLine+'\\n'+status);
+  showModal('Fond bol pridaný',fundLine+'\n\n'+benchmarkLine+'\n'+status);
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
