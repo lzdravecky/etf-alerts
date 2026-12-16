@@ -60,6 +60,42 @@ async function loadEodHistory(symbol: string, exchange: string, token: string) {
   return { ath, close: Number(latest.close), date: latest.date };
 }
 
+async function loadTwelveQuote(symbol: string, micCode: string, token: string) {
+  const url = new URL("https://api.twelvedata.com/quote");
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("mic_code", micCode);
+  url.searchParams.set("apikey", token);
+  const response = await fetch(url);
+  const quote = await response.json();
+  if (!response.ok || quote.status === "error" || quote.code) {
+    throw new Error(quote.message ?? `Twelve Data nevrátilo aktuálnu cenu ${symbol}.`);
+  }
+  const price = Number(quote.price ?? quote.close);
+  if (!Number.isFinite(price) || price <= 0) throw new Error(`Twelve Data nevrátilo platnú cenu ${symbol}.`);
+  return { price, high: Number(quote.high) > 0 ? Number(quote.high) : price };
+}
+
+async function loadLatestEod(symbol: string, exchange: string, token: string) {
+  const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const reserved=await fetch("https://ghfahidtliqrycizzdlm.supabase.co/rest/v1/rpc/reserve_eodhd_call",{
+    method:"POST",
+    headers:{"apikey":serviceKey,"Authorization":`Bearer ${serviceKey}`,"Content-Type":"application/json"},
+    body:"{}",
+  });
+  if(!reserved.ok || await reserved.json()!==true) throw new Error("Denný limit EODHD je vyčerpaný. Skús pridanie zajtra.");
+  const end=new Date(),start=new Date(end.getTime()-14*86400000);
+  const date=(d:Date)=>d.toISOString().slice(0,10);
+  const url=new URL(`https://eodhd.com/api/eod/${symbol}.${exchange}`);
+  url.searchParams.set("api_token",token);url.searchParams.set("fmt","json");url.searchParams.set("period","d");
+  url.searchParams.set("from",date(start));url.searchParams.set("to",date(end));
+  const response=await fetch(url),data=await response.json();
+  if(!response.ok||!Array.isArray(data)||!data.length) throw new Error(data?.message??"EODHD nevrátil poslednú dennú cenu fondu.");
+  const rows=data.filter((row:any)=>Number(row.close)>0&&Number(row.high)>0).sort((a:any,b:any)=>a.date.localeCompare(b.date));
+  if(!rows.length) throw new Error("EODHD nevrátil platnú poslednú cenu fondu.");
+  const latest=rows[rows.length-1];
+  return {close:Number(latest.close),high:Number(latest.high),date:latest.date};
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", {headers:cors});
   if (!["GET","POST","PATCH","DELETE"].includes(req.method)) return reply({error:"Method not allowed"},405);
@@ -144,13 +180,21 @@ Deno.serve(async (req: Request) => {
     if(findError) throw findError;
     if(existing) return reply({error:"Tento fond už v zozname máš."},409);
     const eodToken=Deno.env.get("EODHD_API_TOKEN");
+    const twelveToken=Deno.env.get("TWELVE_DATA_API_KEY");
     const eodEx=eodExchange(exchange);
     const now=new Date().toISOString();
     let history:any=null;
     const {data:storedAth,error:athReadError}=await db.from("etf_fund_ath").select("*").eq("symbol",symbol).eq("exchange",exchange).maybeSingle();
     if(athReadError) throw athReadError;
     if(storedAth) {
-      history={close:Number(storedAth.current_price),ath:Number(storedAth.ath_price),date:storedAth.updated_at.slice(0,10)};
+      if(!eodToken) return reply({error:"V Supabase ešte nie je nastavený EODHD_API_TOKEN."},503);
+      const latest=await loadLatestEod(symbol,eodEx,eodToken);
+      const updatedAth=Math.max(Number(storedAth.ath_price)||0,latest.high);
+      history={close:latest.close,ath:updatedAth,date:latest.date};
+      const {error:athUpdateError}=await db.from("etf_fund_ath").upsert({
+        symbol,exchange,currency,current_price:latest.close,ath_price:updatedAth,updated_at:now,
+      },{onConflict:"symbol,exchange"});
+      if(athUpdateError) throw athUpdateError;
     } else {
       if(!eodToken) return reply({error:"V Supabase ešte nie je nastavený EODHD_API_TOKEN."},503);
       history=await loadEodHistory(symbol,eodEx,eodToken);
@@ -160,9 +204,26 @@ Deno.serve(async (req: Request) => {
       if(athInsertError) throw athInsertError;
     }
     const reference=referenceFor(symbol);
+    if (!twelveToken) throw new Error("V Supabase ešte nie je nastavený TWELVE_DATA_API_KEY.");
+    const [liveFund, liveReference] = await Promise.all([
+      loadTwelveQuote(symbol, exchange, twelveToken),
+      loadTwelveQuote(reference.symbol, reference.exchange, twelveToken),
+    ]);
+    history.close = liveFund.price;
+    history.ath = Math.max(Number(history.ath)||0, liveFund.high, liveFund.price);
+    const {error:fundPriceError}=await db.from("etf_fund_ath").upsert({
+      symbol,exchange,currency,current_price:liveFund.price,ath_price:history.ath,updated_at:now,
+    },{onConflict:"symbol,exchange"});
+    if(fundPriceError) throw fundPriceError;
+    const {data:storedReference,error:storedReferenceError}=await db.from("etf_market_reference")
+      .select("ath_price").eq("symbol",reference.symbol).maybeSingle();
+    if(storedReferenceError) throw storedReferenceError;
+    const referenceAth=Math.max(Number(storedReference?.ath_price)||0,liveReference.high,liveReference.price);
     const {error:referenceSeedError}=await db.from("etf_market_reference").upsert({
       id:reference.symbol==="SPY"?1:reference.symbol==="QQQ"?2:3,
-      symbol:reference.symbol,exchange:reference.exchange,currency:reference.currency,data_status:"pending",
+      symbol:reference.symbol,exchange:reference.exchange,currency:reference.currency,
+      current_price:liveReference.price,ath_price:referenceAth,last_checked_at:now,
+      data_status:"ok",last_error:null,updated_at:now,
     },{onConflict:"symbol"});
     if(referenceSeedError) throw referenceSeedError;
     const {data:monitor,error}=await db.from("etf_monitors").insert({
@@ -186,9 +247,9 @@ Deno.serve(async (req: Request) => {
     const {data:referenceSnapshot,error:referenceSnapshotError}=await db.from("etf_market_reference").select("symbol,current_price,ath_price,last_checked_at").eq("symbol",reference.symbol).maybeSingle();
     if(referenceSnapshotError) throw referenceSnapshotError;
     const referencePrice=Number(referenceSnapshot?.current_price)||0;
-    const referenceAth=Number(referenceSnapshot?.ath_price)||0;
-    const referenceDrawdown=referencePrice>0&&referenceAth>0?(1-referencePrice/referenceAth)*100:null;
-    return reply({ok:true,monitor,levels:createdLevels,history:{date:history.date,ath:history.ath,close:history.close},reference:referenceSnapshot?{...referenceSnapshot,drawdown_pct:referenceDrawdown}:null},201);
+    const snapshotReferenceAth=Number(referenceSnapshot?.ath_price)||0;
+    const referenceDrawdown=referencePrice>0&&snapshotReferenceAth>0?(1-referencePrice/snapshotReferenceAth)*100:null;
+    return reply({ok:true,monitor,levels:createdLevels,history:{date:history.date,ath:history.ath,close:history.close,drawdown_pct:history.ath>0?(1-history.close/history.ath)*100:null},reference:referenceSnapshot?{...referenceSnapshot,drawdown_pct:referenceDrawdown}:null},201);
   } catch(error) {
     console.error("manage-monitors failed",error);
     return reply({error:error instanceof Error?error.message:"Nepodarilo sa uložiť nastavenie."},500);
