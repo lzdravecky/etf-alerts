@@ -10,6 +10,7 @@ const OWNER_KEY='etf-alert-device-id';
 const OWNER_ID=localStorage.getItem(OWNER_KEY)||(()=>{const id=crypto.randomUUID();localStorage.setItem(OWNER_KEY,id);return id;})();
 let selectedInstrument=null;
 let latestFundsData={monitors:[],levels:[]};
+let backupExpanded=false;
 const searchButton=$('#search-funds');
 async function searchFunds(){const q=$('#symbol').value.trim();if(q.length<2){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];message($('#form-message'),'Zadaj aspoň 2 znaky tickeru alebo názvu.','error');return;}window.etfSearchResults=[];searchButton.disabled=true;searchButton.textContent='Hľadám…';$('#search-results').hidden=false;$('#search-results').innerHTML='<div class="search-hint">Hľadám v katalógu ETF…</div>';try{const data=await api(`${SEARCH}?q=${encodeURIComponent(q)}`);const results=data.results||[];if(!results.length){$('#search-results').innerHTML='<div class="search-hint">Nenašiel som zhodu. Skús iný ticker.</div>';return;}$('#search-results').innerHTML=results.map((item,i)=>{return `<button class="search-result" type="button" data-result="${i}"><span><strong>${escapeHtml(item.symbol)} · ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.exchange)} · ${escapeHtml(item.currency)} · ${escapeHtml(item.country||'')}</small></span><em>Overí EODHD</em></button>`;}).join('');window.etfSearchResults=results;}catch(e){$('#search-results').innerHTML=`<div class="search-hint">${escapeHtml(e.message)}</div>`;}finally{searchButton.disabled=false;searchButton.textContent='Hľadať';}}
 searchButton.addEventListener('click',searchFunds);
@@ -66,8 +67,9 @@ function render(data){
   const referencePrice=Number(referenceState?.current_price)>0?`${Number(referenceState.current_price).toFixed(2)} ${referenceState.currency||'USD'}`:'Čaká sa na cenu';
   const referenceAth=Number(referenceState?.ath_price)>0?`${Number(referenceState.ath_price).toFixed(2)} ${referenceState.currency||'USD'}`:'—';
   const referenceDrop=referenceDrawdown===null?'Pokles od maxima: čaká sa na dáta':`Pokles od maxima: −${referenceDrawdown.toFixed(2)} %`;
+  const referenceChecked=referenceState?.last_checked_at?new Date(referenceState.last_checked_at).toLocaleString('sk-SK',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Zatiaľ nenačítané';
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
-  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena ETF</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div><div class="fund-drawdown">${fundDrop}</div>${error}<div class="fund-bottom"><div class="fund-reference-state"><strong>Referenčné ETF · ${escapeHtml(referenceSymbol)}</strong><span>Cena: ${referencePrice}</span><span>Historické ATH: ${referenceAth}</span><span>${referenceDrop}</span></div><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
+  return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena ETF</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div><div class="fund-drawdown">${fundDrop}</div>${error}<div class="fund-bottom"><div class="fund-reference-state"><strong>Referenčné ETF · ${escapeHtml(referenceSymbol)}</strong><span>Cena: ${referencePrice}</span><span>Historické ATH: ${referenceAth}</span><span>Aktualizované: ${referenceChecked}</span><span>${referenceDrop}</span></div><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
   const seenAth=JSON.parse(localStorage.getItem('etf-alert-seen-ath')||'{}');
   const unseenAth=monitors.filter(m=>m.new_ath_at&&seenAth[m.id]!==m.new_ath_at);
@@ -92,22 +94,32 @@ async function backupKey(password,salt){
  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:310000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
 }
 function renderBackupPanel(count){
- const root=$("#backup-content");
- if(count>0){
-  root.innerHTML='<p class="muted help">Zálohuj svoje sledované fondy a hranice upozornení. Na novom telefóne ich obnovíš pomocou vlastného hesla.</p>'+
-  '<form id="backup-save-form" class="backup-form">'+
+ const root=$("#backup-content"),toggle=$("#backup-toggle"),summary=$("#backup-summary");
+ const canCreate=count>0;
+ toggle.textContent=canCreate?"VYTVORIŤ":"NAČÍTAŤ";
+ summary.textContent=canCreate
+  ?"Vytvor si bezpečnú zálohu fondov a nastavení upozornení pre prípad prenosu do nového zariadenia."
+  :"Ak už máš vytvorenú zálohu, načítaj svoje fondy do tohto zariadenia pomocou obnovovacieho hesla.";
+ root.innerHTML="";
+ if(!backupExpanded)return;
+ if(canCreate){
+  root.innerHTML='<form id="backup-save-form" class="backup-form">'+
   '<label class="field"><span>Vytvor obnovovacie heslo (min. 12 znakov)</span><input id="backup-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Obnovovacie heslo"/></label>'+
   '<label class="field"><span>Potvrď obnovovacie heslo</span><input id="backup-password-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Zopakuj heslo"/></label>'+
-  '<button class="primary" type="submit" id="backup-save-button">Zálohovať fondy</button><p class="form-message" id="backup-message" role="status"></p></form>'+
+  '<button class="primary" type="submit" id="backup-save-button">Vytvoriť zálohu</button><p class="form-message" id="backup-message" role="status"></p></form>'+
   '<p class="backup-note">Heslo sa neukladá. Záloha sa zašifruje pred odoslaním do databázy. Bez hesla ju nebude možné obnoviť.</p>';
  }else{
-  root.innerHTML='<p class="muted help">Ak už máš vytvorenú zálohu, zadaj obnovovacie heslo a načítaj svoje fondy do tohto zariadenia.</p>'+
-  '<form id="backup-restore-form" class="backup-form">'+
+  root.innerHTML='<form id="backup-restore-form" class="backup-form">'+
   '<label class="field"><span>Obnovovacie heslo</span><input id="restore-password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required placeholder="Zadaj obnovovacie heslo"/></label>'+
   '<button class="primary" type="submit" id="backup-restore-button">Načítať zálohu</button><p class="form-message" id="backup-message" role="status"></p></form>'+
   '<div class="backup-demo"><p class="muted">Nemáš ešte fond? Na otestovanie zálohy môžeš pridať ukážkový SXR8 bez volania EODHD API.</p><button class="secondary" type="button" id="seed-demo-fund">Pridať testovací SXR8</button></div>';
  }
 }
+$("#backup-toggle").addEventListener("click",()=>{
+ backupExpanded=!backupExpanded;
+ renderBackupPanel(latestFundsData.monitors.length);
+ if(backupExpanded)$("#backup-panel").scrollIntoView({behavior:"smooth",block:"nearest"});
+});
 $("#backup-panel").addEventListener("submit",async event=>{
  const form=event.target;
  if(form.id==="backup-save-form"){
@@ -127,7 +139,7 @@ $("#backup-panel").addEventListener("submit",async event=>{
    const key=await backupKey(password,salt);
    const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv:iv},key,new TextEncoder().encode(JSON.stringify(payload)));
    await backupApi({action:"save",password:password,salt:toBase64Url(salt),iv:toBase64Url(iv),ciphertext:toBase64Url(new Uint8Array(encrypted))});
-   form.reset();showModal("Záloha bola vytvorená","Bezpečne sa uložilo "+monitors.length+" fondov. Na novom telefóne použi rovnaké obnovovacie heslo.");
+   form.reset();backupExpanded=false;renderBackupPanel(monitors.length);showModal("Záloha bola vytvorená","Bezpečne sa uložilo "+monitors.length+" fondov. Na novom telefóne použi rovnaké obnovovacie heslo.");
    message($("#backup-message"),"Záloha bola úspešne uložená.","success");
   }catch(error){message($("#backup-message"),error.message,"error");}
   finally{button.disabled=false;button.textContent="Zálohovať fondy";}
@@ -146,7 +158,7 @@ $("#backup-panel").addEventListener("submit",async event=>{
    catch{throw new Error("Zálohu sa nepodarilo dešifrovať. Skontroluj obnovovacie heslo.");}
    const payload=JSON.parse(new TextDecoder().decode(plaintext));
    const restored=await backupApi({action:"restore",password:password,owner_id:OWNER_ID,payload:payload});
-   await loadFunds();showModal("Záloha bola obnovená","Úspešne sa obnovilo "+restored.restored+" fondov vrátane nastavených hraníc upozornení.");
+   backupExpanded=false;await loadFunds();showModal("Záloha bola obnovená","Úspešne sa obnovilo "+restored.restored+" fondov vrátane nastavených hraníc upozornení.");
   }catch(error){message($("#backup-message"),error.message,"error");}
   finally{button.disabled=false;button.textContent="Načítať zálohu";}
  }
