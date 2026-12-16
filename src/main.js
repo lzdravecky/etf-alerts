@@ -52,8 +52,9 @@ function render(data){
  $('#toggle-add-fund').hidden=count===0;
  setupPanel.classList.remove('is-loading');
  const references=data.references||[reference].filter(Boolean);
+ const fundsPanel=$('.funds-panel');
  const referenceBySymbol=new Map(references.map(r=>[r.symbol,r]));
- if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
+ if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';fundsPanel.classList.remove('is-loading');return;}
  fundList.innerHTML=monitors.map(m=>{
   const ls=levels.filter(l=>l.monitor_id===m.id);
   const price=m.current_price==null?'Čaká na EODHD dáta':`${Number(m.current_price).toFixed(2)} ${m.etf_currency}`;
@@ -72,6 +73,7 @@ function render(data){
   const error=m.eod_last_error?`<small class="fund-error">${escapeHtml(m.eod_last_error)}</small>`:'';
   return `<article class="fund-card"><div class="fund-top"><div><div class="fund-title">${escapeHtml(m.etf_symbol)}</div><div class="fund-meta">${escapeHtml(m.etf_exchange)} · ${escapeHtml(m.etf_currency)}</div></div><div class="fund-price">${price}<small>Posledná cena ETF</small></div></div><div class="fund-meta fund-ath">Historické ATH: ${ath} · Aktualizované: ${checked}</div><div class="fund-drawdown">${fundDrop}</div>${error}<div class="fund-bottom"><div class="fund-reference-state"><div class="reference-heading"><strong>Referenčné ETF · ${escapeHtml(referenceSymbol)}</strong><details class="reference-info"><summary aria-label="Prečo sa používa referenčné ETF" title="Prečo sa používa referenčné ETF">i</summary><div>Referenčné ETF slúži ako ukazovateľ vývoja trhu. Poklesové hranice a upozornenia sa vyhodnocujú podľa jeho poklesu od historického maxima, nie podľa samotnej ceny sledovaného fondu.</div></details></div><div class="reference-metrics"><span>Cena: ${referencePrice}</span><span>Historické ATH: ${referenceAth}</span></div><div class="reference-metrics reference-secondary"><span>Aktualizované: ${referenceChecked}</span><span>${referenceDrop}</span></div></div><div class="fund-levels">${chips||'<span class="fund-meta">Bez hraníc</span>'}</div><div class="fund-actions"><button class="edit-fund" data-edit="${m.id}" type="button">Upraviť</button><button class="remove-fund" data-remove="${m.id}" type="button">Odstrániť</button></div></div></article>`;
  }).join('');
+  fundsPanel.classList.remove('is-loading');
   const seenAth=JSON.parse(localStorage.getItem('etf-alert-seen-ath')||'{}');
   const unseenAth=monitors.filter(m=>m.new_ath_at&&seenAth[m.id]!==m.new_ath_at);
   if(unseenAth.length){
