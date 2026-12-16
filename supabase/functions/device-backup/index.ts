@@ -61,6 +61,7 @@ Deno.serve(async (req: Request) => {
     const body = await req.json();
     const action = String(body.action || "");
     if (action === "seed-demo") {
+      if (!await rateLimit(db, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, req)) return reply({ error: "Príliš veľa pokusov. Skús to znova o hodinu." }, 429);
       const ownerId = body.owner_id;
       if (!validOwner(ownerId)) return reply({ error: "Chýba identifikátor zariadenia." }, 400);
       const { count, error: countError } = await db.from("etf_monitors").select("id", { count: "exact", head: true }).eq("owner_id", ownerId);
@@ -109,7 +110,7 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true });
     }
 
-    if (action === "load" || action === "restore") {
+    if (action === "save" || action === "load" || action === "restore") {
       if (!await rateLimit(db, serviceKey, req)) return reply({ error: "Príliš veľa pokusov. Skús to znova o hodinu." }, 429);
     }
 
