@@ -36,3 +36,14 @@
 .fund-drawdown{font-size:11px;color:var(--muted);margin-top:7px}
 .fund-reference-state{font-size:11px;color:#83b994;line-height:1.45}
 #app-modal-body{white-space:pre-line}
+
+/* Refined hero hierarchy and compact add-fund state. */
+.intro{padding-top:38px;padding-bottom:24px}
+.intro-title{font:800 clamp(25px,5.5vw,31px)/1.18 Manrope,sans-serif;letter-spacing:-.8px;margin:0 0 12px;color:#eef5ef}
+.intro .muted{font-size:12px}
+.add-toggle{background:#26372b;color:var(--green);border:1px solid #45614c;padding:9px 16px;font:700 11px 'DM Sans';letter-spacing:.5px}
+.setup-panel.is-collapsed .help,.setup-panel.is-collapsed form{display:none}
+.setup-panel.is-collapsed{padding-top:19px;padding-bottom:19px}
+.setup-panel .section-heading{gap:12px}
+.setup-panel .section-heading>div{min-width:0}
+#toggle-add-fund[hidden]{display:none}
