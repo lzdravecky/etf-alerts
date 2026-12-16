@@ -205,12 +205,10 @@ Deno.serve(async (req: Request) => {
     }
     const reference=referenceFor(symbol);
     if (!twelveToken) throw new Error("V Supabase ešte nie je nastavený TWELVE_DATA_API_KEY.");
-    const [liveFund, liveReference] = await Promise.all([
-      loadTwelveQuote(symbol, exchange, twelveToken),
-      loadTwelveQuote(reference.symbol, reference.exchange, twelveToken),
-    ]);
-    history.close = liveFund.price;
-    history.ath = Math.max(Number(history.ath)||0, liveFund.high, liveFund.price);
+    const liveFund = await loadLatestEod(symbol, eodEx, eodToken!);
+    const liveReference = await loadTwelveQuote(reference.symbol, reference.exchange, twelveToken);
+    history.close = liveFund.close;
+    history.ath = Math.max(Number(history.ath)||0, liveFund.high, liveFund.close);
     const {error:fundPriceError}=await db.from("etf_fund_ath").upsert({
       symbol,exchange,currency,current_price:liveFund.price,ath_price:history.ath,updated_at:now,
     },{onConflict:"symbol,exchange"});
