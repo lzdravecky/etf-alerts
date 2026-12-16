@@ -49,3 +49,6 @@
 #toggle-add-fund[hidden]{display:none}
 
 .fund-reference-state strong{display:block;color:#a6e8b8;font-size:11px;margin-bottom:5px}.fund-reference-state span{display:block;color:#9eafa3;font-size:10px;line-height:1.55}
+
+/* Device backup and restore */
+.backup-form{display:grid;gap:12px}.backup-form .primary{width:100%;margin-top:3px}.backup-note,.backup-demo{font-size:10px;line-height:1.55;color:var(--muted);margin:13px 0 0}.backup-demo{padding-top:13px;border-top:1px solid var(--line)}.backup-demo p{margin:0 0 10px}.backup-demo .secondary{padding:10px 13px;font-size:11px}.backup-panel .field input{font-size:16px}
