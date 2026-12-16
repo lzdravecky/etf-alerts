@@ -17,7 +17,7 @@
 <div class="field-grid">
 <label class="field ticker-field"><span>Vyhľadaj fond podľa názvu, indexu alebo tickeru</span><div class="search-row"><input id="symbol" name="symbol" placeholder="napr. SXR8 alebo Nasdaq 100" maxlength="40" autocomplete="off" required/><button class="search-button" id="search-funds" type="button">Hľadať</button></div></label>
 <input id="exchange" name="exchange" type="hidden"/>
-<label class="field currency-field"><span>Mena</span><select id="currency" name="currency"><option value="EUR">EUR</option><option value="USD">USD</option><option value="GBP">GBP</option><option value="CHF">CHF</option></select></label>
+
 </div>
 <div id="search-results" class="search-results" hidden></div>
 <p class="selected-fund" id="selected-fund" aria-live="polite"></p>
@@ -35,14 +35,13 @@
 <section class="panel funds-panel">
 <div class="section-heading"><div><p class="eyebrow">KROK 2 · TVOJE PORTFÓLIO</p><h2>Sledované fondy</h2></div><div class="heading-actions"><span class="tag" id="fund-count">0 fondov</span></div></div>
 <div id="fund-list" class="fund-list"><div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div></div>
-<div class="reference-wrap"><div class="reference-status" id="reference-status"></div><details class="reference-info"><summary aria-label="Ako funguje sledovanie" title="Ako funguje sledovanie">i</summary><div><strong>Referenčné sledovanie</strong><p>Poklesové percentá sa vyhodnocujú podľa referenčného ETF priradeného ku konkrétnemu fondu. Cena a maximum referencie sa kontrolujú každých 10 minút cez Twelve Data.</p><p>Skutočná cena vybraného ETF sa načítava samostatne cez EODHD, približne každé 2 hodiny počas obchodovania XETRA. Ide o oneskorené dáta.</p></div></details></div>
 </section>
 <section class="panel notifications-panel">
 <div class="section-heading"><div><p class="eyebrow">KROK 3 · UPOZORNENIA</p><h2>Push notifikácie</h2></div><button class="tag push-toggle" id="enable-notifications" type="button" data-enabled="false">Zapnúť</button></div>
 <p class="muted help">Povoľ upozornenia v prehliadači, aby ťa aplikácia mohla informovať aj vtedy, keď ju práve nemáš otvorenú.</p>
 <p class="form-message push-status" id="push-message" role="status">Push upozornenia nie sú aktivované.</p>
 </section>
-<footer class="footnote">Cenu a historické maximum vybraného ETF poskytuje EODHD. Referenčný SPY a poklesové percentá kontroluje Twelve Data každých 10 minút. EODHD Free poskytuje najviac 20 API volaní denne a jeden rok historických dát.</footer>
+<footer class="footnote">Cenu a historické maximum vybraného ETF poskytuje EODHD. Referenčné ETF priradené ku každému fondu a poklesové percentá kontroluje Twelve Data každých 10 minút. EODHD Free poskytuje najviac 20 API volaní denne a jeden rok historických dát.</footer>
 </main>
 <dialog class="app-dialog" id="app-modal"><div class="dialog-content"><span class="dialog-mark">✓</span><h2 id="app-modal-title">Hotovo</h2><p id="app-modal-body"></p><button class="primary" id="app-modal-close" type="button">Pokračovať</button></div></dialog>
 <dialog class="app-dialog" id="app-confirm"><div class="dialog-content"><span class="dialog-mark warning">!</span><h2 id="confirm-title">Potvrdiť</h2><p id="confirm-body"></p><div class="dialog-actions"><button class="secondary" id="confirm-cancel" type="button">Zrušiť</button><button class="danger" id="confirm-accept" type="button">Odstrániť</button></div></div></dialog>
