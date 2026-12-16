@@ -44,6 +44,7 @@ function render(data){
  setupPanel.classList.toggle('has-funds',count>0);
  $('.setup-panel h2').textContent=count?'Pridaj svoj fond':'Pridaj svoj prvý fond';
  $('#toggle-add-fund').textContent=setupPanel.classList.contains('is-expanded')?'ZAVRIEŤ':'PRIDAŤ';
+ $('#toggle-add-fund').hidden=count===0;
  const refEl=$('#reference-status');
  refEl.parentElement.hidden=!monitors.length;
  const usedReferences=[...new Set(monitors.map(m=>m.reference_symbol||'SPY'))];
@@ -93,6 +94,7 @@ form.addEventListener('submit',async e=>{
  try{
   const added=await api(API,{method:'POST',body:JSON.stringify({symbol:selectedInstrument.symbol,exchange:selectedInstrument.mic_code||selectedInstrument.exchange,currency:selectedInstrument.currency,thresholds})});
   form.reset();selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';$('#search-results').hidden=true;message($('#form-message'),'','');
+  $('.setup-panel').classList.remove('is-expanded');
   await loadFunds();
   const fund=added.history;
   const fundDrawdown=fund&&Number(fund.close)>0&&Number(fund.ath)>0?(1-Number(fund.close)/Number(fund.ath))*100:null;
