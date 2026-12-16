@@ -99,7 +99,7 @@ function renderBackupPanel(count){
   '<label class="field"><span>Vytvor obnovovacie heslo (min. 12 znakov)</span><input id="backup-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Obnovovacie heslo"/></label>'+
   '<label class="field"><span>Potvrď obnovovacie heslo</span><input id="backup-password-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Zopakuj heslo"/></label>'+
   '<button class="primary" type="submit" id="backup-save-button">Zálohovať fondy</button><p class="form-message" id="backup-message" role="status"></p></form>'+
-  '<p class="backup-note">Heslo si bezpečne zapamätaj. Bez neho nebude možné zálohu obnoviť. Opätovná záloha s rovnakým heslom aktualizuje uložené dáta.</p>';
+  '<p class="backup-note">Heslo sa neukladá. Záloha sa zašifruje pred odoslaním do databázy. Bez hesla ju nebude možné obnoviť.</p>';
  }else{
   root.innerHTML='<p class="muted help">Ak už máš vytvorenú zálohu, zadaj obnovovacie heslo a načítaj svoje fondy do tohto zariadenia.</p>'+
   '<form id="backup-restore-form" class="backup-form">'+
@@ -120,7 +120,7 @@ $("#backup-panel").addEventListener("submit",async event=>{
    const monitors=latestFundsData.monitors||[],levels=latestFundsData.levels||[];
    if(!monitors.length)throw new Error("Nie sú uložené žiadne fondy.");
    const payload={version:1,monitors:monitors.map(m=>({
-    monitor:{etf_symbol:m.etf_symbol,etf_exchange:m.etf_exchange,etf_currency:m.etf_currency,reference_symbol:m.reference_symbol,reference_exchange:m.reference_exchange,reference_currency:m.reference_currency,current_price:m.current_price,ath_price:m.ath_price,last_checked_at:m.last_checked_at,market_open:m.market_open,data_status:m.data_status,last_error:m.last_error,last_eod_checked_at:m.last_eod_checked_at,eod_history_loaded_at:m.eod_history_loaded_at,eod_last_error:m.eod_last_error,new_ath_at:m.new_ath_at},
+    monitor:{etf_symbol:m.etf_symbol,etf_exchange:m.etf_exchange,etf_currency:m.etf_currency,reference_symbol:m.reference_symbol,reference_exchange:m.reference_exchange,reference_currency:m.reference_currency,current_price:m.current_price,ath_price:m.ath_price,last_checked_at:m.last_checked_at,market_open:m.market_open,data_status:m.data_status,last_error:m.last_error,last_eod_checked_at:m.last_eod_checked_at,eod_history_loaded_at:m.eod_history_loaded_at,eod_last_error:m.eod_last_error},
     levels:levels.filter(l=>l.monitor_id===m.id).map(l=>({threshold_pct:l.threshold_pct,triggered:l.triggered,triggered_at:l.triggered_at,target_price:l.target_price,initialized:l.initialized}))
    }))};
    const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
