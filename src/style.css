@@ -52,3 +52,7 @@
 
 /* Device backup and restore */
 .backup-form{display:grid;gap:12px}.backup-form .primary{width:100%;margin-top:3px}.backup-note,.backup-demo{font-size:10px;line-height:1.55;color:var(--muted);margin:13px 0 0}.backup-demo{padding-top:13px;border-top:1px solid var(--line)}.backup-demo p{margin:0 0 10px}.backup-demo .secondary{padding:10px 13px;font-size:11px}.backup-panel .field input{font-size:16px}
+
+
+/* Compact backup panel; reveal password forms only after choosing an action. */
+.backup-panel .section-heading{gap:12px}.backup-toggle{background:#26372b;color:var(--green);border:1px solid #45614c;padding:9px 16px;font:700 11px DM Sans;letter-spacing:.5px;white-space:nowrap}.backup-summary{font-size:12px;margin:12px 0 0}.backup-panel #backup-content{margin-top:16px}
