@@ -73,3 +73,9 @@
 
 /* One consistent visual treatment for the compact section action buttons. */
 .add-toggle,.push-toggle,.backup-toggle{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 13px;background:var(--green);color:#14251a;border:1px solid var(--green);border-radius:10px;font:700 11px DM Sans,sans-serif;letter-spacing:.35px;text-transform:uppercase;white-space:nowrap;box-shadow:none}.add-toggle:disabled,.push-toggle:disabled,.backup-toggle:disabled{opacity:.55;cursor:wait}.add-toggle:focus-visible,.push-toggle:focus-visible,.backup-toggle:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+
+
+/* Do not flash the first-fund form before the saved portfolio has loaded. */
+.setup-panel.is-loading{display:none}
+/* Smaller compact section actions, matching the earlier backup control size. */
+.add-toggle,.push-toggle,.backup-toggle{min-height:30px;padding:6px 10px;border-radius:9px;font-size:10px;letter-spacing:.25px}
