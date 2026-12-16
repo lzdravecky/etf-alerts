@@ -79,3 +79,7 @@
 .setup-panel.is-loading{display:none}
 /* Smaller compact section actions, matching the earlier backup control size. */
 .add-toggle,.push-toggle,.backup-toggle{min-height:30px;padding:6px 10px;border-radius:9px;font-size:10px;letter-spacing:.25px}
+
+
+/* Initial loading state: keep the complete app hidden until portfolio data is ready. */
+#app-loading{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;color:var(--muted);font-size:13px}#app-loading .brand-mark{width:42px;height:42px;font-size:12px}#app-loading p{margin:0;max-width:280px;line-height:1.5}#app-loading .primary{min-width:130px;padding:10px 16px}
