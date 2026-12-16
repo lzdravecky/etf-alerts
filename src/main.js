@@ -188,9 +188,23 @@ $("#backup-panel").addEventListener("click",async event=>{
 
 async function loadFunds(){
  appStatus.hidden=true;
- try{const data=await api(API);render(data);appStatus.hidden=true;}
- catch(e){appStatus.hidden=false;appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
+ try{const data=await api(API);render(data);appStatus.hidden=true;return true;}
+ catch(e){appStatus.hidden=false;appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');return false;}
 }
+async function initializeApp(){
+ const loaded=await loadFunds();
+ await checkPush();
+ if(loaded)$('#app').classList.remove('is-loading');
+ else{
+  $('#app-loading p').textContent='Nepodarilo sa načítať tvoje fondy. Skontroluj pripojenie a skús to znova.';
+  $('#app-retry').hidden=false;
+ }
+}
+$('#app-retry').addEventListener('click',()=>{
+ $('#app-retry').hidden=true;
+ $('#app-loading p').textContent='Načítavam tvoje fondy…';
+ initializeApp();
+});
 form.addEventListener('submit',async e=>{
  e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));
  if(!selectedInstrument){message($('#form-message'),'Najprv vyhľadaj ETF a vyber konkrétnu burzu zo zoznamu.','error');return;}
@@ -284,4 +298,4 @@ function confirmModal(title,body){return new Promise(resolve=>{const dialog=$('#
 $('#app-modal-close').addEventListener('click',()=>$('#app-modal').close());
 $('#confirm-cancel').addEventListener('click',()=>$('#app-confirm').close('cancel'));
 $('#confirm-accept').addEventListener('click',()=>$('#app-confirm').close('confirm'));
-loadFunds();checkPush();
+initializeApp();
