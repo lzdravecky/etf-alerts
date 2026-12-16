@@ -47,3 +47,5 @@
 .setup-panel .section-heading{gap:12px}
 .setup-panel .section-heading>div{min-width:0}
 #toggle-add-fund[hidden]{display:none}
+
+.fund-reference-state strong{display:block;color:#a6e8b8;font-size:11px;margin-bottom:5px}.fund-reference-state span{display:block;color:#9eafa3;font-size:10px;line-height:1.55}
