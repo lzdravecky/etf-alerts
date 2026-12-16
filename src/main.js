@@ -15,6 +15,13 @@ $('#symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault
 $('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;$('#selected-fund').textContent=`Vybrané: ${item.name} · ${item.exchange}.`;message($('#form-message'),'','');});
 $('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';if(!$('#symbol').value.trim()){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];}});
 const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
+$('#toggle-add-fund').addEventListener('click',()=>{
+ const panel=$('.setup-panel');
+ const expanded=panel.classList.toggle('is-expanded');
+ panel.classList.toggle('is-collapsed',!expanded&&panel.classList.contains('has-funds'));
+ $('#toggle-add-fund').textContent=expanded?'ZAVRIEŤ':'PRIDAŤ';
+ if(expanded) $('#symbol').focus({preventScroll:true});
+});
 function message(el,text,kind=''){if(!el)return;el.textContent=text;el.dataset.kind=kind;}
 async function api(url,options={}){
  const target=new URL(url,location.href);
@@ -30,7 +37,13 @@ async function api(url,options={}){
 }
 function render(data){
  const monitors=data.monitors||[],levels=data.levels||[],reference=data.reference;
- $('#fund-count').textContent=`${monitors.length} ${monitors.length===1?'fond':monitors.length<5?'fondy':'fondov'}`;
+ const count=monitors.length;
+ $('#fund-count').textContent=`${count} ${count===1?'fond':count>=2&&count<=4?'fondy':'fondov'}`;
+ const setupPanel=$('.setup-panel');
+ setupPanel.classList.toggle('is-collapsed',count>0&&!setupPanel.classList.contains('is-expanded'));
+ setupPanel.classList.toggle('has-funds',count>0);
+ $('.setup-panel h2').textContent=count?'Pridaj svoj fond':'Pridaj svoj prvý fond';
+ $('#toggle-add-fund').textContent=setupPanel.classList.contains('is-expanded')?'ZAVRIEŤ':'PRIDAŤ';
  const refEl=$('#reference-status');
  refEl.parentElement.hidden=!monitors.length;
  const usedReferences=[...new Set(monitors.map(m=>m.reference_symbol||'SPY'))];
@@ -86,8 +99,8 @@ form.addEventListener('submit',async e=>{
   const reference=added.reference;
   const referenceDrawdown=reference?.drawdown_pct==null?null:Number(reference.drawdown_pct);
   const active=referenceDrawdown===null?[]:thresholds.filter(threshold=>referenceDrawdown>=threshold).map(threshold=>'−'+threshold+' %');
-  const fundLine=fundDrawdown===null?'Pokles fondu od ATH: nepodarilo sa načítať':'Pokles fondu od ATH: −'+fundDrawdown.toFixed(2)+' % ('+Number(fund.close).toFixed(2)+' '+(added.monitor?.etf_currency||'')+' / ATH '+Number(fund.ath).toFixed(2)+')';
-  const referenceLine=referenceDrawdown===null?'Referenčný index '+(reference?.symbol||added.monitor?.reference_symbol||'SPY')+': čaká sa na dáta':'Referenčný index '+reference.symbol+': −'+referenceDrawdown.toFixed(2)+' %';
+  const fundLine=fundDrawdown===null?'Cena '+(added.monitor?.etf_symbol||'ETF')+': nepodarilo sa načítať':'Cena '+(added.monitor?.etf_symbol||'ETF')+': '+Number(fund.close).toFixed(2)+' '+(added.monitor?.etf_currency||'')+' · pokles od ATH −'+fundDrawdown.toFixed(2)+' % (ATH '+Number(fund.ath).toFixed(2)+')';
+  const referenceLine=reference?.current_price==null?'SPY: nepodarilo sa načítať aktuálnu cenu':'SPY: '+Number(reference.current_price).toFixed(2)+' USD · pokles od ATH '+(referenceDrawdown===null?'—':'−'+referenceDrawdown.toFixed(2)+' %');
   const status=referenceDrawdown===null?'Stav hraníc sa zatiaľ nepodarilo načítať.':active.length?'Dosiahnuté hranice podľa '+reference.symbol+': '+active.join(', ')+'. Pri pridaní fondu sa push spätne neposiela.':'Zatiaľ nebola dosiahnutá žiadna z vybraných hraníc podľa '+reference.symbol+'.';
   showModal('Fond bol pridaný',fundLine+'\n'+referenceLine+'\n'+status);
  }catch(err){message($('#form-message'),err.message,'error');}
