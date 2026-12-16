@@ -94,7 +94,9 @@ form.addEventListener('submit',async e=>{
   const referenceDrawdown=reference?.drawdown_pct==null?null:Number(reference.drawdown_pct);
   const active=referenceDrawdown===null?[]:thresholds.filter(threshold=>referenceDrawdown>=threshold).map(threshold=>'−'+threshold+' %');
   const fundLine=fundDrawdown===null?'Cena '+(added.monitor?.etf_symbol||'ETF')+': nepodarilo sa načítať':'Cena '+(added.monitor?.etf_symbol||'ETF')+': '+Number(fund.close).toFixed(2)+' '+(added.monitor?.etf_currency||'')+' · pokles od ATH −'+fundDrawdown.toFixed(2)+' % (ATH '+Number(fund.ath).toFixed(2)+')';
-  showModal('Fond bol pridaný',fundLine+'\\n'+status);
+  const benchmarkLine=reference?.current_price==null?'Referenčné ETF: nepodarilo sa načítať aktuálnu cenu':reference.symbol+': '+Number(reference.current_price).toFixed(2)+' '+(reference.currency||'USD')+' · pokles od ATH '+(referenceDrawdown===null?'—':'−'+referenceDrawdown.toFixed(2)+' %');
+  const status=referenceDrawdown===null?'Referenčné dáta sa zatiaľ nepodarilo načítať.':active.length?'Dosiahnuté hranice podľa '+reference.symbol+': '+active.join(', ')+'. Pri pridaní fondu sa push spätne neposiela.':'Zatiaľ nebola dosiahnutá žiadna z vybraných hraníc podľa '+reference.symbol+'.';
+  showModal('Fond bol pridaný',fundLine+'\\n'+benchmarkLine+'\\n'+status);
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
