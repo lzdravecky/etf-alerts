@@ -202,7 +202,7 @@ async function initializeApp(){
 }
 $('#app-retry').addEventListener('click',()=>{
  $('#app-retry').hidden=true;
- $('#app-loading p').textContent='Načítavam tvoje fondy…';
+ $('#app-loading p').textContent='Načítavam tvoje fondy';
  initializeApp();
 });
 form.addEventListener('submit',async e=>{
