@@ -6,6 +6,7 @@
 <link rel="manifest" href="%BASE_URL%manifest.webmanifest?v=4"/><link rel="icon" href="%BASE_URL%icon.svg?v=4" type="image/svg+xml"/><link rel="apple-touch-icon" href="%BASE_URL%icon.svg?v=5"/>
 <title>ETF Alert</title>
 <style>.setup-panel.is-loading{display:none}</style>
+<style>.funds-panel.is-loading{display:none}</style>
 </head>
 <body>
 <div id="app"><main class="shell">
@@ -33,7 +34,7 @@
 <p class="form-message" id="form-message" role="status"></p>
 </form>
 </section>
-<section class="panel funds-panel">
+<section class="panel funds-panel is-loading">
 <div class="section-heading"><div><h2>Sledované fondy</h2></div><div class="heading-actions"><span class="tag" id="fund-count">0 fondov</span></div></div>
 <div id="fund-list" class="fund-list"><div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div></div>
 </section>
