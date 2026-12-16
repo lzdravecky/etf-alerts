@@ -45,9 +45,11 @@ async function loadEodHistory(symbol: string, exchange: string, token: string) {
   url.searchParams.set("from", date(start));
   url.searchParams.set("to", date(end));
   const response = await fetch(url);
-  const data = await response.json();
+  const raw = await response.text();
+  let data:any;
+  try { data = JSON.parse(raw); } catch { throw new Error(raw.trim() || "EODHD vrátil neplatnú odpoveď."); }
   if (!response.ok || !Array.isArray(data) || data.length === 0) {
-    throw new Error(data?.message ?? "EODHD nevrátil historické dáta pre tento ticker a burzu.");
+    throw new Error(data?.message ?? "EODHD nemá historické dáta pre vybraný ticker a burzu. Skús inú burzu alebo fond.");
   }
   const rows = data.filter((row: { high?: number|string; close?: number|string }) =>
     Number.isFinite(Number(row.high)) && Number(row.high) > 0 &&
@@ -88,8 +90,9 @@ async function loadLatestEod(symbol: string, exchange: string, token: string) {
   const url=new URL(`https://eodhd.com/api/eod/${symbol}.${exchange}`);
   url.searchParams.set("api_token",token);url.searchParams.set("fmt","json");url.searchParams.set("period","d");
   url.searchParams.set("from",date(start));url.searchParams.set("to",date(end));
-  const response=await fetch(url),data=await response.json();
-  if(!response.ok||!Array.isArray(data)||!data.length) throw new Error(data?.message??"EODHD nevrátil poslednú dennú cenu fondu.");
+  const response=await fetch(url),raw=await response.text();let data:any;
+  try{data=JSON.parse(raw);}catch{throw new Error(raw.trim()||"EODHD vrátil neplatnú odpoveď.");}
+  if(!response.ok||!Array.isArray(data)||!data.length) throw new Error(data?.message??"EODHD nemá poslednú dennú cenu pre vybraný ticker a burzu.");
   const rows=data.filter((row:any)=>Number(row.close)>0&&Number(row.high)>0).sort((a:any,b:any)=>a.date.localeCompare(b.date));
   if(!rows.length) throw new Error("EODHD nevrátil platnú poslednú cenu fondu.");
   const latest=rows[rows.length-1];
