@@ -104,13 +104,13 @@ function renderBackupPanel(count){
  if(!backupExpanded)return;
  if(canCreate){
   root.innerHTML='<form id="backup-save-form" class="backup-form">'+
-  '<label class="field"><span>Vytvor obnovovacie heslo (min. 12 znakov)</span><input id="backup-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Obnovovacie heslo"/></label>'+
-  '<label class="field"><span>Potvrď obnovovacie heslo</span><input id="backup-password-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Zopakuj heslo"/></label>'+
+  '<label class="field"><span>Vytvor obnovovacie heslo (min. 12 znakov)</span><div class="password-input-wrap"><input id="backup-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Obnovovacie heslo"/><button class="password-toggle" type="button" data-password="backup-password" aria-label="Zobraziť heslo" title="Zobraziť heslo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>'+
+  '<label class="field"><span>Potvrď obnovovacie heslo</span><div class="password-input-wrap"><input id="backup-password-confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required placeholder="Zopakuj heslo"/><button class="password-toggle" type="button" data-password="backup-password-confirm" aria-label="Zobraziť heslo" title="Zobraziť heslo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>'+
   '<button class="primary" type="submit" id="backup-save-button">Vytvoriť zálohu</button><p class="form-message" id="backup-message" role="status"></p></form>'+
   '<p class="backup-note">Heslo sa neukladá. Záloha sa zašifruje pred odoslaním do databázy. Bez hesla ju nebude možné obnoviť.</p>';
  }else{
   root.innerHTML='<form id="backup-restore-form" class="backup-form">'+
-  '<label class="field"><span>Obnovovacie heslo</span><input id="restore-password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required placeholder="Zadaj obnovovacie heslo"/></label>'+
+  '<label class="field"><span>Obnovovacie heslo</span><div class="password-input-wrap"><input id="restore-password" type="password" minlength="12" maxlength="128" autocomplete="current-password" required placeholder="Zadaj obnovovacie heslo"/><button class="password-toggle" type="button" data-password="restore-password" aria-label="Zobraziť heslo" title="Zobraziť heslo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></label>'+
   '<button class="primary" type="submit" id="backup-restore-button">Načítať zálohu</button><p class="form-message" id="backup-message" role="status"></p></form>'+
   '<div class="backup-demo"><p class="muted">Nemáš ešte fond? Na otestovanie zálohy môžeš pridať ukážkový SXR8 bez volania EODHD API.</p><button class="secondary" type="button" id="seed-demo-fund">Pridať testovací SXR8</button></div>';
  }
@@ -158,12 +158,24 @@ $("#backup-panel").addEventListener("submit",async event=>{
    catch{throw new Error("Zálohu sa nepodarilo dešifrovať. Skontroluj obnovovacie heslo.");}
    const payload=JSON.parse(new TextDecoder().decode(plaintext));
    const restored=await backupApi({action:"restore",password:password,owner_id:OWNER_ID,payload:payload});
-   backupExpanded=false;await loadFunds();showModal("Záloha bola obnovená","Úspešne sa obnovilo "+restored.restored+" fondov vrátane nastavených hraníc upozornení.");
+   backupExpanded=false;await loadFunds();const restoredCount=Number(restored.restored)||0;const restoredMessage=restoredCount===1?"Úspešne sa obnovil 1 fond vrátane nastavených hraníc upozornení.":restoredCount>=2&&restoredCount<=4?`Úspešne sa obnovili ${restoredCount} fondy vrátane nastavených hraníc upozornení.`:`Úspešne sa obnovilo ${restoredCount} fondov vrátane nastavených hraníc upozornení.`;showModal("Záloha bola obnovená",restoredMessage);
   }catch(error){message($("#backup-message"),error.message,"error");}
   finally{button.disabled=false;button.textContent="Načítať zálohu";}
  }
 });
 $("#backup-panel").addEventListener("click",async event=>{
+ const visibility=event.target.closest(".password-toggle");
+ if(visibility){
+  const input=$("#"+visibility.dataset.password);
+  if(input){
+   const showing=input.type==="password";
+   input.type=showing?"text":"password";
+   visibility.setAttribute("aria-label",showing?"Skryť heslo":"Zobraziť heslo");
+   visibility.title=showing?"Skryť heslo":"Zobraziť heslo";
+   visibility.classList.toggle("is-visible",showing);
+  }
+  return;
+ }
  const button=event.target.closest("#seed-demo-fund");if(!button)return;
  button.disabled=true;button.textContent="Pridávam SXR8…";
  try{await backupApi({action:"seed-demo",owner_id:OWNER_ID});await loadFunds();showModal("Testovací SXR8 je pripravený","Pridal sa ukážkový SXR8 s cenou 711,34 EUR a ATH 755 EUR. Ide o testovacie, nie aktuálne živé dáta. Môžeš teraz vytvoriť zálohu.");}
