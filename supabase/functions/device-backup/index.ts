@@ -60,6 +60,37 @@ Deno.serve(async (req: Request) => {
     const db = createClient(url, serviceKey, { auth: { persistSession: false } });
     const body = await req.json();
     const action = String(body.action || "");
+    if (action === "seed-demo") {
+      const ownerId = body.owner_id;
+      if (!validOwner(ownerId)) return reply({ error: "Chýba identifikátor zariadenia." }, 400);
+      const { count, error: countError } = await db.from("etf_monitors").select("id", { count: "exact", head: true }).eq("owner_id", ownerId);
+      if (countError) throw countError;
+      if (Number(count) > 0) return reply({ error: "Testovací fond možno pridať iba do prázdneho zoznamu." }, 409);
+      const now = new Date().toISOString();
+      const { data: monitor, error: monitorError } = await db.from("etf_monitors").insert({
+        owner_id: ownerId, etf_symbol: "SXR8", etf_exchange: "XETRA", etf_currency: "EUR",
+        reference_symbol: "SPY", reference_exchange: "ARCX", reference_currency: "USD",
+        current_price: 711.34, ath_price: 755, last_checked_at: now, market_open: false,
+        data_status: "ok", last_eod_checked_at: now, eod_history_loaded_at: now, updated_at: now,
+      }).select("id").single();
+      if (monitorError) throw monitorError;
+      const { data: reference } = await db.from("etf_market_reference").select("current_price,ath_price").eq("symbol", "SPY").maybeSingle();
+      const refPrice = Number(reference?.current_price) || 0;
+      const refAth = Number(reference?.ath_price) || 0;
+      const drawdown = refPrice > 0 && refAth > 0 ? (1 - refPrice / refAth) * 100 : 0;
+      const thresholds = [5, 10, 15, 20];
+      const levels = thresholds.map((threshold_pct) => ({
+        monitor_id: monitor.id, threshold_pct, triggered: drawdown >= threshold_pct,
+        initialized: refPrice > 0 && refAth > 0, target_price: 755 * (1 - threshold_pct / 100),
+      }));
+      const { error: levelsError } = await db.from("etf_alert_levels").insert(levels);
+      if (levelsError) {
+        await db.from("etf_monitors").delete().eq("id", monitor.id).eq("owner_id", ownerId);
+        throw levelsError;
+      }
+      return reply({ ok: true, demo: true });
+    }
+
     const password = body.password;
     if (!validPassword(password)) return reply({ error: "Použi obnovovacie heslo s minimálne 12 znakmi." }, 400);
     const normalized = password.normalize("NFKC");
@@ -78,8 +109,11 @@ Deno.serve(async (req: Request) => {
       return reply({ ok: true });
     }
 
-    if (action === "load") {
+    if (action === "load" || action === "restore") {
       if (!await rateLimit(db, serviceKey, req)) return reply({ error: "Príliš veľa pokusov. Skús to znova o hodinu." }, 429);
+    }
+
+    if (action === "load") {
       const { data, error } = await db.from("etf_backups").select("salt,iv,ciphertext,updated_at").eq("lookup_hash", lookupHash).maybeSingle();
       if (error) throw error;
       if (!data) return reply({ error: "Záloha sa nenašla. Skontroluj obnovovacie heslo." }, 404);
@@ -144,37 +178,6 @@ Deno.serve(async (req: Request) => {
         throw error;
       }
       return reply({ ok: true, restored: insertedIds.length });
-    }
-
-    if (action === "seed-demo") {
-      const ownerId = body.owner_id;
-      if (!validOwner(ownerId)) return reply({ error: "Chýba identifikátor zariadenia." }, 400);
-      const { count, error: countError } = await db.from("etf_monitors").select("id", { count: "exact", head: true }).eq("owner_id", ownerId);
-      if (countError) throw countError;
-      if (Number(count) > 0) return reply({ error: "Testovací fond možno pridať iba do prázdneho zoznamu." }, 409);
-      const now = new Date().toISOString();
-      const { data: monitor, error: monitorError } = await db.from("etf_monitors").insert({
-        owner_id: ownerId, etf_symbol: "SXR8", etf_exchange: "XETRA", etf_currency: "EUR",
-        reference_symbol: "SPY", reference_exchange: "ARCX", reference_currency: "USD",
-        current_price: 711.34, ath_price: 755, last_checked_at: now, market_open: false,
-        data_status: "ok", last_eod_checked_at: now, eod_history_loaded_at: now, updated_at: now,
-      }).select("id").single();
-      if (monitorError) throw monitorError;
-      const { data: reference } = await db.from("etf_market_reference").select("current_price,ath_price").eq("symbol", "SPY").maybeSingle();
-      const refPrice = Number(reference?.current_price) || 0;
-      const refAth = Number(reference?.ath_price) || 0;
-      const drawdown = refPrice > 0 && refAth > 0 ? (1 - refPrice / refAth) * 100 : 0;
-      const thresholds = [5, 10, 15, 20];
-      const levels = thresholds.map((threshold_pct) => ({
-        monitor_id: monitor.id, threshold_pct, triggered: drawdown >= threshold_pct,
-        initialized: refPrice > 0 && refAth > 0, target_price: 755 * (1 - threshold_pct / 100),
-      }));
-      const { error: levelsError } = await db.from("etf_alert_levels").insert(levels);
-      if (levelsError) {
-        await db.from("etf_monitors").delete().eq("id", monitor.id).eq("owner_id", ownerId);
-        throw levelsError;
-      }
-      return reply({ ok: true, demo: true });
     }
 
     return reply({ error: "Neznáma operácia." }, 400);
