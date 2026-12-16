@@ -45,12 +45,12 @@ function render(data){
  const count=monitors.length;
  $('#fund-count').textContent=`${count} ${count===1?'fond':count>=2&&count<=4?'fondy':'fondov'}`;
  const setupPanel=$('.setup-panel');
- setupPanel.classList.remove('is-loading');
  setupPanel.classList.toggle('is-collapsed',count>0&&!setupPanel.classList.contains('is-expanded'));
  setupPanel.classList.toggle('has-funds',count>0);
  $('.setup-panel h2').textContent=count?'Pridaj svoj fond':'Pridaj svoj prvý fond';
  $('#toggle-add-fund').textContent=setupPanel.classList.contains('is-expanded')?'ZAVRIEŤ':'PRIDAŤ';
  $('#toggle-add-fund').hidden=count===0;
+ setupPanel.classList.remove('is-loading');
  const references=data.references||[reference].filter(Boolean);
  const referenceBySymbol=new Map(references.map(r=>[r.symbol,r]));
  if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
@@ -187,7 +187,7 @@ $("#backup-panel").addEventListener("click",async event=>{
 async function loadFunds(){
  appStatus.hidden=true;
  try{const data=await api(API);render(data);appStatus.hidden=true;}
- catch(e){$('.setup-panel').classList.remove('is-loading');appStatus.hidden=false;appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
+ catch(e){appStatus.hidden=false;appStatus.textContent='Chyba pripojenia';appStatus.dataset.kind='error';message($('#form-message'),e.message,'error');}
 }
 form.addEventListener('submit',async e=>{
  e.preventDefault();const thresholds=[...form.querySelectorAll('input[name="threshold"]:checked')].map(x=>Number(x.value));
