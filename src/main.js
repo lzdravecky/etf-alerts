@@ -12,7 +12,7 @@ const searchButton=$('#search-funds');
 async function searchFunds(){const q=$('#symbol').value.trim();if(q.length<2){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];message($('#form-message'),'Zadaj aspoň 2 znaky tickeru alebo názvu.','error');return;}window.etfSearchResults=[];searchButton.disabled=true;searchButton.textContent='Hľadám…';$('#search-results').hidden=false;$('#search-results').innerHTML='<div class="search-hint">Hľadám v katalógu ETF…</div>';try{const data=await api(`${SEARCH}?q=${encodeURIComponent(q)}`);const results=data.results||[];if(!results.length){$('#search-results').innerHTML='<div class="search-hint">Nenašiel som zhodu. Skús iný ticker.</div>';return;}$('#search-results').innerHTML=results.map((item,i)=>{return `<button class="search-result" type="button" data-result="${i}"><span><strong>${escapeHtml(item.symbol)} · ${escapeHtml(item.name)}</strong><small>${escapeHtml(item.exchange)} · ${escapeHtml(item.currency)} · ${escapeHtml(item.country||'')}</small></span><em>Overí EODHD</em></button>`;}).join('');window.etfSearchResults=results;}catch(e){$('#search-results').innerHTML=`<div class="search-hint">${escapeHtml(e.message)}</div>`;}finally{searchButton.disabled=false;searchButton.textContent='Hľadať';}}
 searchButton.addEventListener('click',searchFunds);
 $('#symbol').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchFunds();}});
-$('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#currency').value=item.currency;$('#search-results').hidden=true;$('#selected-fund').textContent=`Vybrané: ${item.name} · ${item.exchange}.`;message($('#form-message'),'','');});
+$('#search-results').addEventListener('click',e=>{const b=e.target.closest('[data-result]');if(!b)return;const item=window.etfSearchResults?.[Number(b.dataset.result)];if(!item)return;selectedInstrument=item;$('#symbol').value=item.symbol;$('#exchange').value=item.exchange;$('#search-results').hidden=true;$('#selected-fund').textContent=`Vybrané: ${item.name} · ${item.exchange}.`;message($('#form-message'),'','');});
 $('#symbol').addEventListener('input',()=>{selectedInstrument=null;$('#exchange').value='';$('#selected-fund').textContent='';if(!$('#symbol').value.trim()){$('#search-results').hidden=true;$('#search-results').innerHTML='';window.etfSearchResults=[];}});
 const appStatus=$('#app-status'),fundList=$('#fund-list'),form=$('#add-fund-form'),addButton=$('#add-fund-button');
 $('#toggle-add-fund').addEventListener('click',()=>{
@@ -45,16 +45,8 @@ function render(data){
  $('.setup-panel h2').textContent=count?'Pridaj svoj fond':'Pridaj svoj prvý fond';
  $('#toggle-add-fund').textContent=setupPanel.classList.contains('is-expanded')?'ZAVRIEŤ':'PRIDAŤ';
  $('#toggle-add-fund').hidden=count===0;
- const refEl=$('#reference-status');
- refEl.parentElement.hidden=!monitors.length;
- const usedReferences=[...new Set(monitors.map(m=>m.reference_symbol||'SPY'))];
- const references=(data.references||[reference].filter(Boolean)).filter(r=>usedReferences.includes(r.symbol));
+ const references=data.references||[reference].filter(Boolean);
  const referenceBySymbol=new Map(references.map(r=>[r.symbol,r]));
- refEl.innerHTML=monitors.length?references.map(r=>{
-  const checked=r.last_checked_at?new Date(r.last_checked_at).toLocaleTimeString('sk-SK',{hour:'2-digit',minute:'2-digit'}):'—';
-  const dd=Number(r.drawdown_pct||0);
-  const price=Number(r.current_price)>0?`${Number(r.current_price).toFixed(2)} USD`:'Čaká na cenu';const ath=Number(r.ath_price)>0?`${Number(r.ath_price).toFixed(2)} USD`:'—';const drawdown=Number(r.current_price)>0&&Number(r.ath_price)>0?`Pokles −${dd.toFixed(2)} %`:'Pokles —';return `<div class="reference-line"><strong>${escapeHtml(r.symbol)} ${price}</strong><span>ATH ${ath}</span><span>${drawdown}</span><small>Kontrola ${checked}</small></div>`;
- }).join(''):'';
  if(!monitors.length){fundList.innerHTML='<div class="empty-state">Zatiaľ nemáš pridaný žiadny fond. Vyplň formulár vyššie a pridaj prvý.</div>';return;}
  fundList.innerHTML=monitors.map(m=>{
   const ls=levels.filter(l=>l.monitor_id===m.id);
@@ -102,9 +94,7 @@ form.addEventListener('submit',async e=>{
   const referenceDrawdown=reference?.drawdown_pct==null?null:Number(reference.drawdown_pct);
   const active=referenceDrawdown===null?[]:thresholds.filter(threshold=>referenceDrawdown>=threshold).map(threshold=>'−'+threshold+' %');
   const fundLine=fundDrawdown===null?'Cena '+(added.monitor?.etf_symbol||'ETF')+': nepodarilo sa načítať':'Cena '+(added.monitor?.etf_symbol||'ETF')+': '+Number(fund.close).toFixed(2)+' '+(added.monitor?.etf_currency||'')+' · pokles od ATH −'+fundDrawdown.toFixed(2)+' % (ATH '+Number(fund.ath).toFixed(2)+')';
-  const referenceLine=reference?.current_price==null?'SPY: nepodarilo sa načítať aktuálnu cenu':'SPY: '+Number(reference.current_price).toFixed(2)+' USD · pokles od ATH '+(referenceDrawdown===null?'—':'−'+referenceDrawdown.toFixed(2)+' %');
-  const status=referenceDrawdown===null?'Stav hraníc sa zatiaľ nepodarilo načítať.':active.length?'Dosiahnuté hranice podľa '+reference.symbol+': '+active.join(', ')+'. Pri pridaní fondu sa push spätne neposiela.':'Zatiaľ nebola dosiahnutá žiadna z vybraných hraníc podľa '+reference.symbol+'.';
-  showModal('Fond bol pridaný',fundLine+'\n'+referenceLine+'\n'+status);
+  showModal('Fond bol pridaný',fundLine+'\\n'+status);
  }catch(err){message($('#form-message'),err.message,'error');}
  finally{addButton.disabled=false;addButton.textContent='Pridať fond do sledovania';}
 });
