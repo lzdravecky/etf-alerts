@@ -78,11 +78,7 @@ Deno.serve(async (req: Request) => {
         } catch (error) {
           failed++;
           const status = (error as { statusCode?: number })?.statusCode;
-          if (status === 404 || status === 410) {
-            await db.from("etf_push_subscriptions").delete().eq("id", sub.id);
-          } else {
-            console.error("test push delivery failed", status, error);
-          }
+          console.error("test push delivery failed", status, error);
         }
       }
     }
